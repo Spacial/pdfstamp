@@ -1,53 +1,298 @@
-<!-- Allow this file to not have a first line heading -->
-<!-- markdownlint-disable-file MD041 -->
+# pdfstamp
 
-<!-- inline html -->
-<!-- markdownlint-disable-file MD033 -->
+CLI para carimbar/estampar arquivos PDF com marcas de texto e imagem.
 
-<div align="center">
+## Status
 
-<!--- FIXME: Pick an emoji and name your project! --->
-# `🌻 opensource-template`
+Funcionalidades implementadas:
 
-<!--- FIXME: Write short catchy description/tagline of project --->
-**Template for creating new open source repositories that follow the Embark open source guidelines**
+- estampagem de texto e de imagem (PNG, JPG ou SVG) em uma página, numa lista
+  de páginas ou em todas;
+- posição fixa, aleatória (com várias cópias por página, `--count`) ou
+  ancorada num canto da página;
+- combinação de várias estampas numa mesma execução (`combine` + YAML);
+- variáveis no texto e nos metadados (`{nome}`, `{page}`, `{doc_id}`…);
+- rastreabilidade: metadados customizados (`--metadata`), ID único por cópia
+  (`--doc-id`) e metadados de rastreio (`--trace`);
+- rótulos de classificação TLP 2.0 (`--classification`);
+- geração em lote: uma cópia personalizada e rastreável por destinatário de
+  um CSV, com manifesto (`batch`).
 
-<!--- FIXME: Update crate, repo and CI workflow names here! Remove any that are not relevant --->
-    
-[![Embark](https://img.shields.io/badge/embark-open%20source-blueviolet.svg)](https://embark.dev)
-[![Embark](https://img.shields.io/badge/discord-ark-%237289da.svg?logo=discord)](https://discord.gg/dAuKfZS)
-[![Crates.io](https://img.shields.io/crates/v/rust-gpu.svg)](https://crates.io/crates/rust-gpu)
-[![Docs](https://docs.rs/rust-gpu/badge.svg)](https://docs.rs/rust-gpu)
-[![dependency status](https://deps.rs/repo/github/EmbarkStudios/rust-gpu/status.svg)](https://deps.rs/repo/github/EmbarkStudios/rust-gpu)
-[![Build status](https://github.com/EmbarkStudios/physx-rs/workflows/CI/badge.svg)](https://github.com/EmbarkStudios/physx-rs/actions)
-</div>
+## Instalação (desenvolvimento)
 
-## TEMPLATE INSTRUCTIONS
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
+```
 
-1. Create a new repository under EmbarkStudios using this template.
-1. __Title:__ Change the first line of this README to the name of your project, and replace the sunflower with an emoji that represents your project. 🚨 Your emoji selection is critical.
-1. __Badges:__ In the badges section above, change the repo name in each URL. If you are creating something other than a Rust crate, remove the crates.io and docs badges (and feel free to add more appropriate ones for your language).
-1. __CI:__ In `./github/workflows/` rename `rust-ci.yml` (or the appropriate config for your language) to `ci.yml`. And go over it and adapt it to work for your project
-1. __Cleanup:__ Remove this section of the README and any unused files (such as configs for other languages) from the repo.
+## Uso
 
-## Contribution
+```bash
+pdfstamp text --input entrada.pdf --output saida.pdf --text "CONFIDENCIAL" --pages all
+pdfstamp text --input entrada.pdf --output saida.pdf --text "RASCUNHO" --pages 1,3-5 --random --seed 42
 
-[![Contributor Covenant](https://img.shields.io/badge/contributor%20covenant-v1.4-ff69b4.svg)](../main/CODE_OF_CONDUCT.md)
+pdfstamp image --input entrada.pdf --output saida.pdf --image logo.png --x 400 --y 700
+pdfstamp image --input entrada.pdf --output saida.pdf --image marca.svg --pages all --random --opacity 0.6
 
-We welcome community contributions to this project.
+pdfstamp combine --input entrada.pdf --output saida.pdf --config estampas.yaml
 
-Please read our [Contributor Guide](CONTRIBUTING.md) for more information on how to get started.
-Please also read our [Contributor Terms](CONTRIBUTING.md#contributor-terms) before you make any contributions.
+pdfstamp text --input entrada.pdf --output saida.pdf --text "X" \
+  --metadata AuditID=abc123 --metadata StampedBy=spacial
 
-Any contribution intentionally submitted for inclusion in an Embark Studios project, shall comply with the Rust standard licensing model (MIT OR Apache 2.0) and therefore be dual licensed as described below, without any additional terms or conditions:
+pdfstamp text --input entrada.pdf --output saida.pdf \
+  --text "Cópia de {nome} · pág. {page}/{page_count}" --var nome="Ana Souza" \
+  --random --count 5 --classification tlp-amber --trace
 
-### License
+pdfstamp batch --input aula.pdf --recipients alunos.csv --config estampas.yaml \
+  --output-dir copias --classification tlp-red
+```
 
-This contribution is dual licensed under EITHER OF
+Por padrão, uma imagem sem `--width`/`--height` explícitos usa seu tamanho
+natural, limitado a 150 pontos no maior lado (preservando proporção), para
+que uma foto de alta resolução não domine a página.
 
-* Apache License, Version 2.0, ([LICENSE-APACHE](LICENSE-APACHE) or <http://www.apache.org/licenses/LICENSE-2.0>)
-* MIT license ([LICENSE-MIT](LICENSE-MIT) or <http://opensource.org/licenses/MIT>)
+Posições são medidas a partir do canto inferior esquerdo da área visível da
+página (CropBox), considerando o `/Rotate`: "canto superior direito" é o que o
+leitor vê. A página em si não é alterada (rotação, links e formulários ficam
+intactos); só a estampa é girada para acompanhá-la. O arquivo de saída
+nunca pode ser o próprio arquivo de entrada.
 
-at your option.
+Os caminhos de `--input`/`--output`/`--image`/`--config` são resolvidos
+relativos ao diretório atual e não podem apontar para fora dele (proteção
+contra path traversal) — rode o comando a partir da pasta onde estão os
+arquivos.
 
-For clarity, "your" refers to Embark or any other licensee/user of the contribution.
+Veja `pdfstamp text --help`, `pdfstamp image --help`, `pdfstamp combine
+--help` e `pdfstamp batch --help` para todas as opções.
+
+### Combinando várias estampas (`combine`)
+
+Para aplicar várias estampas de texto e/ou imagem — cada uma com sua própria
+seleção de páginas e seu próprio tipo de posição (fixa ou aleatória) — numa
+única execução, descreva-as em um arquivo YAML:
+
+```yaml
+stamps:
+  - type: text
+    text: "CONFIDENCIAL"
+    pages: all
+    position: { mode: fixed, x: 300, y: 750 }
+    opacity: 0.6
+  - type: image
+    image: logo.png # resolvido relativo ao diretório atual, como --image
+    pages: "1,3"
+    position: { mode: random, seed: 5 }
+    width: 80
+```
+
+e rode `pdfstamp combine --input entrada.pdf --output saida.pdf --config
+estampas.yaml`. O arquivo é sempre lido com `yaml.safe_load` (nunca
+`yaml.load`) e limitado a 1 MiB.
+
+Chaves aceitas em cada estampa:
+
+| Chave | Tipo | Estampas | Padrão |
+|---|---|---|---|
+| `type` | `text` ou `image` | todas | obrigatória |
+| `text` | string (aceita `{variaveis}`) | texto | obrigatória |
+| `image` | caminho | imagem | obrigatória |
+| `pages` | `"all"`, `"1,3"`, `"2-5"` | todas | `all` |
+| `position` | ver abaixo | todas | `{mode: fixed, x: 36, y: 36}` |
+| `count` | inteiro 1–100 (acima de 1 exige `mode: random`) | todas | `1` |
+| `opacity` | 0.0–1.0 | todas | 0.5 (texto), 1.0 (imagem) |
+| `rotation` | graus | todas | `0` |
+| `font_name`, `font_size` | uma das 14 fontes padrão do PDF, pontos | texto | `Helvetica`, `24` |
+| `color`, `background` | `[r, g, b]` entre 0.0 e 1.0 | texto | cinza, sem fundo |
+| `width`, `height` | pontos | imagem | tamanho natural (máx. 150) |
+
+Posições:
+
+```yaml
+position: { mode: fixed, x: 300, y: 750 }            # ponto fixo, em pontos
+position: { mode: random, margin: 36, seed: 7 }      # sorteada; seed é opcional
+position: { mode: anchor, anchor: top-right, margin: 18 }
+```
+
+Na posição aleatória, a estampa inteira (já rotacionada) fica dentro da
+margem; se ela não couber, o comando falha com código 2 em vez de cortá-la.
+
+Âncoras: `top-left`, `top-center`, `top-right`, `center-left`, `center`,
+`center-right`, `bottom-left`, `bottom-center`, `bottom-right`. A caixa da
+estampa (sem rotação) fica encostada na âncora, respeitando a margem, qualquer
+que seja o tamanho da página.
+
+### Variáveis (`--var`)
+
+Textos de estampa e valores de `--metadata` são templates: `{nome}` é
+substituído pelo valor da variável `nome`. Disponível em `text`, `image`,
+`combine` e `batch`.
+
+```bash
+pdfstamp text --input entrada.pdf --output saida.pdf \
+  --text "Licenciado para {nome} <{email}>" \
+  --var nome="Ana Souza" --var email=ana@example.com \
+  --metadata Destinatario={email}
+```
+
+Variáveis embutidas (os nomes são reservados):
+
+| Variável | Valor |
+|---|---|
+| `{page}`, `{page_count}` | página atual e total (só no texto das estampas) |
+| `{doc_id}` | ID único desta cópia |
+| `{date}`, `{datetime}` | data (`AAAA-MM-DD`) e data/hora local da execução |
+| `{row}` | número da linha do CSV (só no `batch`) |
+
+Use `{{` e `}}` para chaves literais.
+
+As 14 fontes padrão do PDF cobrem o conjunto Windows-1252 (acentos do
+português, `ç`, `ñ`, `€`…). Um texto com caracteres fora dele (`Ł`, `张`,
+emojis) é rejeitado com código 2, em vez de sair como "■" — importante quando o
+texto identifica o destinatário. Variável desconhecida, chave solta ou
+sintaxe como `{a.b}`/`{a:>10}` é erro (código 2), detectado **antes** de
+gravar qualquer arquivo.
+
+### Várias cópias por página (`--count`)
+
+`--count N` (ou `count: N` no YAML) estampa N cópias em posições sorteadas
+independentes em cada página, o que dificulta apagar a marca. Exige
+`--random`; o limite é 100.
+
+```bash
+pdfstamp text --input entrada.pdf --output saida.pdf --text "{nome}" --var nome=Ana \
+  --random --count 6 --font-size 9 --opacity 0.2
+```
+
+### Fundo no texto (`--background`)
+
+`--background r,g,b` (ou `background: [r, g, b]` no YAML) desenha um
+retângulo atrás do texto, útil para rótulos legíveis sobre qualquer conteúdo.
+
+### ID da cópia e rastreio (`--doc-id`, `--trace`)
+
+Toda execução tem um `doc_id` (aleatório, ou o valor de `--doc-id`, com letras,
+dígitos, `.`, `_` e `-`), disponível como `{doc_id}`. Com `--trace`, o PDF
+recebe os metadados:
+
+| Metadado | Conteúdo |
+|---|---|
+| `PdfStampDocID` | o `doc_id` |
+| `PdfStampCreatedAt` | data/hora UTC (`2026-01-31T12:00:00Z`) |
+| `PdfStampSourceSHA256` | SHA-256 do PDF de entrada |
+| `PdfStampVersion` | versão do pdfstamp |
+
+Colocar o `{doc_id}` também no texto visível permite identificar a cópia
+mesmo se alguém apagar os metadados.
+
+### Classificação TLP (`--classification`)
+
+`--classification {tlp-red,tlp-amber-strict,tlp-amber,tlp-green,tlp-clear}`
+aplica o rótulo TLP 2.0 oficial (texto colorido sobre fundo preto, cores do
+FIRST) no canto superior direito de todas as páginas, por cima das demais
+estampas, e grava o metadado `Classification` (ex.: `TLP:RED`). Disponível em
+`text`, `image`, `combine` e `batch`.
+
+### Lote por CSV (`batch`)
+
+Gera uma cópia personalizada e rastreável por destinatário. Exemplo: o CSV
+`alunos.csv` (UTF-8, com cabeçalho; delimitador `,`, `;` ou tab detectado
+automaticamente ou definido com `--delimiter`)
+
+```csv
+AREA;GERENTE;E-mail
+Seguranca;Ana Souza;ana@example.com
+TI;José Ñandú;jose@example.com
+```
+
+com o `estampas.yaml`
+
+```yaml
+stamps:
+  - type: text
+    text: "{gerente} <{e_mail}> · {doc_id}"
+    font_size: 9
+    opacity: 0.25
+    count: 6
+    position: { mode: random }
+  - type: text
+    text: "Página {page}/{page_count} · cópia {row}"
+    font_size: 8
+    position: { mode: anchor, anchor: bottom-center, margin: 18 }
+```
+
+e o comando
+
+```bash
+pdfstamp batch --input aula.pdf --recipients alunos.csv --config estampas.yaml \
+  --output-dir copias --filename "{row}_{gerente}.pdf" \
+  --classification tlp-red --metadata Destinatario={e_mail}
+```
+
+produz `copias/1_Ana_Souza.pdf`, `copias/2_Jose_Nandu.pdf` e
+`copias/manifest.csv`, e imprime em stdout o caminho de cada PDF gerado (ao
+final do lote).
+
+- **Colunas viram variáveis**: cabeçalhos são normalizados (sem acentos,
+  minúsculos, outros caracteres viram `_`): `GERENTE` → `{gerente}`,
+  `E-mail` → `{e_mail}`.
+- **Nome dos arquivos**: `--filename` (padrão `{row}_{doc_id}.pdf`) aceita
+  colunas, `--var`, `{row}` e `{doc_id}`; cada valor é reduzido a
+  `[A-Za-z0-9_-]` (`../../etc` → `etc`), e o resultado não pode sair de
+  `--output-dir` nem se repetir.
+- **Rastreio sempre ligado**: cada cópia tem um `doc_id` próprio e os
+  metadados de `--trace`.
+- **Manifesto** (`--manifest`, padrão `<output-dir>/manifest.csv`): uma linha
+  por cópia com `row`, `doc_id`, `output_file`, `output_sha256`,
+  `source_sha256`, `created_at` e as colunas do destinatário. Células que
+  começam com `=`, `+`, `-` ou `@` recebem `'` na frente, para não virarem
+  fórmulas numa planilha. Guarde-o em local seguro: é ele que liga um
+  `doc_id` vazado ao destinatário.
+- **Tudo ou nada**: CSV, templates, textos que ficariam vazios em alguma linha e
+  nomes de arquivo são validados antes de estampar; as cópias são geradas num
+  diretório temporário e só publicadas (junto com o manifesto) se todas
+  derem certo. Em qualquer falha (inclusive Ctrl+C), nenhum PDF novo aparece,
+  PDFs com o mesmo nome que já existiam são restaurados e um manifesto anterior
+  fica intacto. Destino sem permissão de escrita é detectado antes de começar.
+- **Nada é sobrescrito por engano**: nenhuma cópia ou manifesto pode cair sobre
+  o PDF de entrada, o CSV, o YAML, as imagens ou o `--log-file` — nem com
+  diferença só de maiúsculas/minúsculas (macOS e Windows não as diferenciam).
+- **Limites**: CSV de até 10 MiB, 10 000 linhas, 256 colunas e 1000 caracteres
+  por campo, sem caracteres de controle.
+- **Permissões**: `--output-dir` é criado com `0o700` se não existir; PDFs e
+  manifesto são gravados com `0o600`.
+
+### Metadados de rastreabilidade (`--metadata`)
+
+Disponível em `text`, `image` e `combine`. `--metadata CHAVE=VALOR`
+(repetível) mescla campos customizados aos metadados do PDF de saída, sem
+apagar os já existentes — útil para registrar quem/quando/por que um
+documento foi carimbado:
+
+```bash
+pdfstamp text --input entrada.pdf --output saida.pdf --text "APROVADO" \
+  --metadata AuditID=REQ-2024-001 --metadata StampedBy=spacial
+```
+
+Chaves aceitam letras, dígitos, `_` e `-` (começando com uma letra, até 100
+caracteres); valores vão até 1000 caracteres e não podem conter caracteres
+de controle. Chaves repetidas são rejeitadas, assim como as que o próprio
+pdfstamp grava (`PdfStamp*` e `Classification`), para que um rastro de
+auditoria não possa ser forjado.
+
+## Desenvolvimento
+
+```bash
+pytest --cov=pdfstamp --cov-fail-under=85
+ruff check . && ruff format --check .
+mypy src
+bandit -r src -q
+pip-audit
+```
+
+Consulte [CLAUDE.md](CLAUDE.md) para as convenções completas do repositório e
+[AGENTS.md](AGENTS.md) / [docs/handoff/](docs/handoff/README.md) para o
+protocolo de handoff entre agentes (tarefas, decisões de design e status).
+
+## Licença
+
+Este projeto é distribuído sob a licença [GPL-3.0-only](LICENSE).

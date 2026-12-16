@@ -1,0 +1,295 @@
+"""Orquestração pura da estampagem de PDFs: lê, estampa páginas, escreve."""
+
+from __future__ import annotations
+
+import io
+import logging
+import random
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+
+from pypdf import PageObject, PdfReader, PdfWriter, Transformation
+from pypdf.errors import PdfReadError
+
+from pdfstamp.core.geometry import OverlayTarget, Placement, resolve_positions, rotated_bounds
+from pdfstamp.core.image_stamp import (
+    ValidatedImage,
+    detect_and_validate_image,
+    measure_image,
+    render_image_overlay,
+)
+from pdfstamp.core.metadata import (
+    apply_metadata,
+    ensure_metadata_templates_are_known,
+    render_metadata,
+)
+from pdfstamp.core.models import (
+    FixedPosition,
+    ImageStampSpec,
+    ResolvedImageStamp,
+    ResolvedStamp,
+    ResolvedTextStamp,
+    TextStampSpec,
+)
+from pdfstamp.core.page_selection import resolve_pages
+from pdfstamp.core.templating import (
+    PAGE_COUNT_VARIABLE,
+    PAGE_NUMBER_VARIABLE,
+    PAGE_VARIABLES,
+    ensure_known_placeholders,
+    render_template,
+)
+from pdfstamp.core.text_stamp import baseline_origin, measure_text_box, render_text_overlay
+from pdfstamp.errors import ExecutionError, InvalidPdfError, UsageError
+from pdfstamp.security import write_private_file_atomically
+
+logger = logging.getLogger(__name__)
+
+_FULL_TURN_DEGREES = 360
+_QUARTER_TURN = 90
+
+
+@dataclass(frozen=True)
+class StampOptions:
+    """Opções de uma execução de `stamp_multi` que não são estampas.
+
+    Agrupadas num objeto para que novas opções não inflem a assinatura das
+    funções de estampagem (ver docs/handoff/DECISIONS.md, D01).
+    """
+
+    rng: random.Random | None = None
+    metadata: Mapping[str, str] = field(default_factory=dict)
+    variables: Mapping[str, str] = field(default_factory=dict)
+
+
+def stamp_text(
+    input_path: Path,
+    output_path: Path,
+    spec: TextStampSpec,
+    rng: random.Random | None = None,
+    metadata: dict[str, str] | None = None,
+) -> int:
+    """Aplica `spec` às páginas selecionadas de `input_path`, gerando `output_path`.
+
+    Retorna o número de páginas efetivamente estampadas. `rng` pode ser
+    injetado para posicionamento aleatório determinístico em testes.
+    `metadata`, se informado, é mesclado aos metadados do PDF de saída.
+    """
+    options = StampOptions(rng=rng, metadata=metadata or {})
+    return stamp_multi(input_path, output_path, [ResolvedTextStamp(spec=spec)], options)
+
+
+def stamp_image(
+    input_path: Path,
+    output_path: Path,
+    image_path: Path,
+    spec: ImageStampSpec,
+    rng: random.Random | None = None,
+    metadata: dict[str, str] | None = None,
+) -> int:
+    """Aplica uma estampa de imagem (`image_path`) às páginas selecionadas.
+
+    Retorna o número de páginas efetivamente estampadas. `rng` pode ser
+    injetado para posicionamento aleatório determinístico em testes.
+    `metadata`, se informado, é mesclado aos metadados do PDF de saída.
+    """
+    stamp = ResolvedImageStamp(spec=spec, image_path=image_path)
+    options = StampOptions(rng=rng, metadata=metadata or {})
+    return stamp_multi(input_path, output_path, [stamp], options)
+
+
+def stamp_multi(
+    input_path: Path,
+    output_path: Path,
+    stamps: Sequence[ResolvedStamp],
+    options: StampOptions | None = None,
+) -> int:
+    """Aplica uma ou mais estampas (texto e/ou imagem) em uma única passada.
+
+    Cada estampa tem sua própria seleção de páginas e seu próprio tipo de
+    posição (fixa ou aleatória); todas são mescladas no mesmo documento de
+    saída. Retorna o total de aplicações (soma de páginas estampadas por
+    estampa). `options.rng` pode ser injetado para posicionamento aleatório
+    determinístico em testes; `options.metadata` é mesclado aos metadados
+    existentes do PDF (rastreabilidade).
+
+    Textos e valores de metadados são templates (`{variavel}`); todos são
+    validados contra `options.variables` antes de qualquer leitura ou escrita.
+    """
+    if not stamps:
+        raise UsageError("Nenhuma estampa foi informada.")
+    effective_options = options if options is not None else StampOptions()
+    validate_templates(stamps, effective_options)
+
+    reader = _read_pdf(input_path)
+    writer = PdfWriter(clone_from=reader)
+    total_page_applications = 0
+
+    for stamp in stamps:
+        target_indices = resolve_pages(stamp.spec.pages, len(reader.pages))
+        logger.info(
+            "Aplicando estampa de %s a %d de %d página(s) de %s",
+            "imagem" if isinstance(stamp, ResolvedImageStamp) else "texto",
+            len(target_indices),
+            len(reader.pages),
+            input_path,
+        )
+        if isinstance(stamp, ResolvedTextStamp):
+            _apply_text_stamp(writer, stamp, target_indices, effective_options)
+        else:
+            _apply_image_stamp(writer, stamp, target_indices, effective_options.rng)
+        total_page_applications += len(target_indices)
+
+    if effective_options.metadata:
+        apply_metadata(
+            writer, render_metadata(effective_options.metadata, effective_options.variables)
+        )
+
+    _write_pdf(writer, output_path)
+    return total_page_applications
+
+
+def validate_templates(stamps: Sequence[ResolvedStamp], options: StampOptions) -> None:
+    """Falha com `UsageError` se algum texto ou metadado usa variável indisponível.
+
+    Pública para que o processamento em lote valide tudo antes da primeira
+    gravação; os *valores* de `options.variables` são irrelevantes aqui.
+    """
+    text_variables = options.variables.keys() | PAGE_VARIABLES
+    for position, stamp in enumerate(stamps, start=1):
+        if isinstance(stamp, ResolvedTextStamp):
+            ensure_known_placeholders(
+                stamp.spec.text, text_variables, f"texto da estampa #{position}"
+            )
+    ensure_metadata_templates_are_known(options.metadata, options.variables)
+
+
+def _page_variables(
+    variables: Mapping[str, str], page_index: int, page_count: int
+) -> dict[str, str]:
+    return {
+        **variables,
+        PAGE_NUMBER_VARIABLE: str(page_index + 1),
+        PAGE_COUNT_VARIABLE: str(page_count),
+    }
+
+
+@dataclass(frozen=True)
+class _PageFrame:
+    """Área visível de uma página e como levá-la ao espaço do PDF (D14).
+
+    Estampas são posicionadas no espaço **visível**: origem no canto inferior
+    esquerdo do que o leitor vê, já considerando `/Rotate`. `to_page` converte
+    esse espaço para o espaço do usuário da página (CropBox + rotação), sem
+    modificar a página — assim links, formulários e comentários (`/Annots`)
+    continuam onde estavam.
+    """
+
+    size: tuple[float, float]
+    to_page: Transformation
+
+
+def _page_frame(page: PageObject) -> _PageFrame:
+    visible = page.cropbox
+    left, bottom = float(visible.left), float(visible.bottom)
+    width, height = float(visible.width), float(visible.height)
+    rotation = page.rotation % _FULL_TURN_DEGREES
+    # Para cada /Rotate (sentido horário), a rotação anti-horária que desfaz o giro
+    # do leitor e o canto do CropBox onde a origem visível cai.
+    if rotation == _QUARTER_TURN:
+        return _PageFrame((height, width), _rotated(_QUARTER_TURN, (left + width, bottom)))
+    if rotation == 2 * _QUARTER_TURN:
+        return _PageFrame(
+            (width, height), _rotated(2 * _QUARTER_TURN, (left + width, bottom + height))
+        )
+    if rotation == 3 * _QUARTER_TURN:
+        return _PageFrame((height, width), _rotated(3 * _QUARTER_TURN, (left, bottom + height)))
+    return _PageFrame((width, height), Transformation().translate(left, bottom))
+
+
+def _rotated(degrees: int, origin: tuple[float, float]) -> Transformation:
+    tx, ty = origin
+    return Transformation().rotate(degrees).translate(tx, ty)
+
+
+def _merge_overlay(page: PageObject, overlay_bytes: bytes, frame: _PageFrame) -> None:
+    overlay_page = PdfReader(io.BytesIO(overlay_bytes)).pages[0]
+    page.merge_transformed_page(overlay_page, frame.to_page)
+
+
+def _apply_text_stamp(
+    writer: PdfWriter,
+    stamp: ResolvedTextStamp,
+    target_indices: Sequence[int],
+    options: StampOptions,
+) -> None:
+    page_count = len(writer.pages)
+    for index in target_indices:
+        page = writer.pages[index]
+        frame = _page_frame(page)
+        page_variables = _page_variables(options.variables, index, page_count)
+        spec = replace(stamp.spec, text=render_template(stamp.spec.text, page_variables))
+        positions = _text_positions(spec, frame.size, options.rng)
+        overlay_bytes = render_text_overlay(spec, OverlayTarget(frame.size, positions))
+        _merge_overlay(page, overlay_bytes, frame)
+
+
+def _apply_image_stamp(
+    writer: PdfWriter,
+    stamp: ResolvedImageStamp,
+    target_indices: Sequence[int],
+    rng: random.Random | None,
+) -> None:
+    image = ValidatedImage(stamp.image_path, detect_and_validate_image(stamp.image_path))
+    box_size = rotated_bounds(measure_image(image, stamp.spec), stamp.spec.rotation_degrees)
+    for index in target_indices:
+        page = writer.pages[index]
+        frame = _page_frame(page)
+        placement = Placement(
+            position=stamp.spec.position,
+            page_size=frame.size,
+            box_size=box_size,
+            repetitions=stamp.spec.repetitions,
+        )
+        positions = resolve_positions(placement, rng)
+        overlay_bytes = render_image_overlay(
+            image, stamp.spec, OverlayTarget(frame.size, positions)
+        )
+        _merge_overlay(page, overlay_bytes, frame)
+
+
+def _text_positions(
+    spec: TextStampSpec, page_size: tuple[float, float], rng: random.Random | None
+) -> list[tuple[float, float]]:
+    placement = Placement(
+        position=spec.position,
+        page_size=page_size,
+        box_size=rotated_bounds(measure_text_box(spec), spec.rotation_degrees),
+        repetitions=spec.repetitions,
+    )
+    positions = resolve_positions(placement, rng)
+    if isinstance(spec.position, FixedPosition):
+        return positions
+    return [baseline_origin(spec, center) for center in positions]
+
+
+def _read_pdf(input_path: Path) -> PdfReader:
+    try:
+        reader = PdfReader(str(input_path))
+    except (PdfReadError, FileNotFoundError, OSError) as exc:
+        raise InvalidPdfError(f"Não foi possível ler o PDF de entrada: {input_path.name}") from exc
+    if reader.is_encrypted:
+        raise InvalidPdfError(
+            f"O PDF de entrada está criptografado e não pode ser estampado: {input_path.name}"
+        )
+    if len(reader.pages) == 0:
+        raise InvalidPdfError(f"O PDF de entrada não possui páginas: {input_path.name}")
+    return reader
+
+
+def _write_pdf(writer: PdfWriter, output_path: Path) -> None:
+    try:
+        write_private_file_atomically(output_path, writer.write)
+    except OSError as exc:
+        raise ExecutionError(f"Não foi possível gravar o PDF de saída: {output_path.name}") from exc

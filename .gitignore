@@ -1,3 +1,30 @@
+# Rust (legado do template)
 /target
 **/*.rs.bk
 Cargo.lock
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Ambiente local / segredos
+.env
+.env.*
+*.pem
+*.key
+
+# macOS
+.DS_Store
+
+# Protótipos legados e dados possivelmente sensíveis (ver docs/handoff/DECISIONS.md D11)
+old/
