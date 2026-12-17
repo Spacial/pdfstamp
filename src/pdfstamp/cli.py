@@ -38,6 +38,7 @@ from pdfstamp.core.models import (
     ResolvedTextStamp,
     TextStampSpec,
 )
+from pdfstamp.core.open_js import normalize_beacon_domain
 from pdfstamp.core.page_selection import parse_page_selection
 from pdfstamp.core.passwords import (
     PasswordAssignment,
@@ -300,6 +301,38 @@ def _print_to_console(text: str) -> None:
         logger.warning("Console não suportou caracteres de saída (encoding=%s)", encoding)
 
 
+def _add_open_js_arguments(parser: argparse.ArgumentParser) -> None:
+    """Flags do baliza de abertura (T14): domínio do DNS na abertura + tolerância."""
+    parser.add_argument(
+        "--open-js",
+        default=None,
+        metavar="DOMINIO",
+        help=(
+            "injeta JavaScript que resolve o domínio via DNS quando o PDF é aberto; "
+            "aceita o marcador {doc_id} como subdomínio, ex.: doc-{doc_id}.coletor.example.com"
+        ),
+    )
+    parser.add_argument(
+        "--open-js-strict",
+        action="store_true",
+        default=False,
+        help=(
+            "interromper (exit 1, sem gravar a saída) se a injeção do JavaScript falhar; "
+            "sem esta flag a falha é apenas um aviso (padrão em lote: cópia segue sem o JS)"
+        ),
+    )
+
+
+def _parse_open_js_domain(raw: str | None) -> str | None:
+    """Valida o domínio do baliza de abertura cedo; domínio inválido é exit 2."""
+    if raw is None:
+        return None
+    try:
+        return normalize_beacon_domain(raw)
+    except ValueError as exc:
+        raise UsageError(f"domínio inválido para --open-js: {exc}") from exc
+
+
 def _add_classification_argument(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--classification",
@@ -343,6 +376,7 @@ def _add_text_subcommand(subparsers: argparse._SubParsersAction[argparse.Argumen
     _add_traceability_arguments(text_parser)
     _add_password_argument(text_parser)
     _add_protect_arguments(text_parser)
+    _add_open_js_arguments(text_parser)
 
 
 def _add_image_subcommand(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -371,6 +405,7 @@ def _add_image_subcommand(subparsers: argparse._SubParsersAction[argparse.Argume
     _add_traceability_arguments(image_parser)
     _add_password_argument(image_parser)
     _add_protect_arguments(image_parser)
+    _add_open_js_arguments(image_parser)
 
 
 def _add_combine_subcommand(
@@ -387,6 +422,7 @@ def _add_combine_subcommand(
     _add_traceability_arguments(combine_parser)
     _add_password_argument(combine_parser)
     _add_protect_arguments(combine_parser)
+    _add_open_js_arguments(combine_parser)
 
 
 def _add_batch_subcommand(
@@ -435,6 +471,7 @@ def _add_batch_subcommand(
     _add_classification_argument(batch_parser)
     _add_password_argument(batch_parser)
     _add_protect_arguments(batch_parser)
+    _add_open_js_arguments(batch_parser)
 
 
 def _parse_color(raw: str) -> tuple[float, float, float]:
@@ -549,6 +586,8 @@ def _build_job(args: argparse.Namespace, stamps: Sequence[ResolvedStamp]) -> Sta
         classification=_parse_classification(args.classification),
         password=_build_password(args),
         **_job_protect_fields(args),
+        open_js_domain=_parse_open_js_domain(args.open_js),
+        open_js_abort_on_failure=args.open_js_strict,
     )
 
 
@@ -710,6 +749,8 @@ def _build_batch_job(args: argparse.Namespace) -> BatchJob:
         **_batch_protect_fields(args),
         password_list_path=password_list_path,
         protected_paths=frozenset(protected),
+        open_js_domain=_parse_open_js_domain(args.open_js),
+        open_js_abort_on_failure=args.open_js_strict,
     )
 
 

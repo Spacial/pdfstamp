@@ -41,6 +41,7 @@ decisão de manter `PageSelectionError(UsageError)` documentada lá).
 | [T11](tasks/T11-terceira-revisao.md) | Correções da 3ª rodada de revisão (M1–M3) | T10 | concluída | `git log --grep '\[T11\]'` |
 | [T12](tasks/T12-pdfs-protegidos.md) | PDFs protegidos por senha (`--password`) | T01 | concluída | `git log --grep '\[T12\]'` |
 | [T13](tasks/T13-saida-protegida.md) | Saída protegida por senha (abertura/dono) + senhas aleatórias | T12 | concluída | `git log --grep '\[T13\]'` |
+| [T14](tasks/T14-js-abertura.md) | JavaScript na abertura com resolução DNS (`--open-js`) | T13 | concluída | `git log --grep '\[T14\]'` |
 
 > Ao mudar um estado, edite **esta tabela** e a seção "Log" da ficha da tarefa no
 > mesmo commit. Para achar o commit de uma tarefa: `git log --grep '\[T0X\]'`.

@@ -112,6 +112,8 @@ _MANIFEST_FIXED_COLUMNS = (
     _MANIFEST_CREATED_AT,
     # booleano (nunca o valor da senha) de que a copia foi criptografada (D16)
     "protected",
+    # true/false: beacon de abertura embutido nesta cópia (D14: pós-geração)
+    "open_js",
 )
 # Valor fictício para validar templates de texto antes de haver doc_id/data reais.
 _PLACEHOLDER_VALUE = "0"
@@ -145,6 +147,9 @@ class BatchJob:
     password_columns: Mapping[str, str] = field(default_factory=dict)
     password_list_path: Path | None = None
     include_owner: bool = True  # False com --no-owner-password
+    # Beacon de abertura (T14): domínio validado, aplicado a todas as cópias.
+    open_js_domain: str | None = None
+    open_js_abort_on_failure: bool = False
     # Arquivos que nenhuma saída pode sobrescrever (CSV, YAML, log…).
     protected_paths: frozenset[Path] = frozenset()
 
@@ -531,6 +536,8 @@ def _plan_copy(job: BatchJob, row: _RowInput, source_sha256: str) -> PlannedCopy
         row_number=row.number,
         source_sha256=source_sha256,
         password=job.password,
+        open_js_domain=job.open_js_domain,
+        open_js_abort_on_failure=job.open_js_abort_on_failure,
     )
     return PlannedCopy(row_number=row.number, doc_id=doc_id, job=stamp_job, recipient=row.recipient)
 
@@ -726,6 +733,7 @@ def _manifest_row(copy: _StagedCopy, recipient_columns: Sequence[str]) -> dict[s
         _MANIFEST_SOURCE_SHA256: result.source_sha256 or "",
         _MANIFEST_CREATED_AT: format_utc_timestamp(result.created_at),
         "protected": "true" if result.protected else "false",
+        "open_js": "true" if result.open_js_domain else "false",
     }
     row.update({column: copy.planned.recipient[column] for column in recipient_columns})
     return {name: neutralize_formula(value) for name, value in row.items()}

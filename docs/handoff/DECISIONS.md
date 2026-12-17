@@ -259,3 +259,42 @@ lista/padrões YAML, lote, troca de senha combinada com `--password`).
 senha (`PasswordConfigError`) são `UsageError` → exit 2. Testes obrigatórios:
 senha-sentinel ausente de stderr/auditoria/manifesto; PDF reabre com cada
 senha; senha errada não abre.
+
+## D17 — JavaScript na abertura (`/OpenAction`) com resolução DNS
+
+Implementa a T14. O PDF finalizado (após estampagem e criptografia) ganha uma
+ação de abertura que roda JS no visualizador e tenta resolver um domínio
+fornecido em flag — telemetria de abertura onde HTTP não está disponível.
+
+1. **Veículo**: `/OpenAction` como dicionário de ação `/S /JavaScript` com a
+   cadeia literal montada a partir de modelo fixo
+   (`try{app.openDataObject("https://<dom>/");}catch(e){}`). O DOM de JS de
+   visualizadores PDF não tem fetch/XHR; abrir a conexão já força a resolução
+   DNS. `try/catch` garante que visualizadores sem JS abrem o documento
+   normalmente. Nomear `/OpenAction` diretamente com `/JavaScript` (dicionário
+   de doc JS) é ignorado por visualizadores reais — por isso a ação.
+2. **Validação do domínio** (`normalize_beacon_domain`): rótulos RFC 1123 +
+   TLD alfabético, ≤253/63 chars, sem espaços, pontuação de URL, colchetes,
+   chaves estranhas ou escapes de cadeia; IP literal tolerado; violação →
+   `UsageError` exit 2 **antes** de gravar qualquer arquivo. O erro nunca ecoa
+   o valor recebido.
+3. **Marcador `{doc_id}`**: exatamente uma vez, como rótulo inteiro ou sufixo
+   (`doc-{doc_id}.exemplo.com`); expandido por cópia no batch; o domínio
+   expandido é revalidado antes de montar o JS (doc_id malicioso não injeta).
+4. **Convivência com `/OpenAction` existente**: Array é preservado e a ação é
+   anexada; `/S /JavaScript` preexistente **nosso** é substituído (reexecução
+   idempotente); de outro remetente o arquivo é recusado (exit 1) — nunca
+   sobrescrever JS de terceiros.
+5. **Ordem de gravação**: a injeção roda depois de `stamp_multi` (que pode
+   criptografar), reabrindo o output 0o600 e regrava atomicamente. Em batch,
+   falha de injeção em uma cópia não derruba o lote (manifesto
+   `open_js=false`); `--open-js-strict` troca tolerância por abort (exit 1).
+6. **Sigilo**: o domínio é dado de coleta — nunca vai ao stdout; aparece só em
+   log INFO (padrão WARNING). Manifesto ganha a coluna fixa `open_js`
+   (booleano, nunca o domínio).
+
+**Consequência:** `StampJob`/`BatchJob` ganham `open_js_domain`/`open_js_strict`;
+`JobResult` e o manifesto ganham `open_js`; nova flag `--open-js` nas quatro
+operações e `--open-js-strict`. Testes obrigatórios: JS presente no output
+lendo bytes do disco; tentativa de injeção rejeitada sem gravar; subdomínio por
+doc_id no lote; PDF com `--protect`+`--open-js` reabre com senha e mantém a ação.
