@@ -232,12 +232,38 @@ def test_cli_translates_unexpected_exception_to_exit_code_1(
 
     monkeypatch.setattr(cli_module, "_run_text_command", _raise_runtime_error)
 
-    exit_code = main(
-        ["text", "--input", str(input_pdf.name), "--output", "output.pdf", "--text", "X"]
-    )
+    # anexa um handler ao logger do módulo para capturar os registros que saem
+    # por cli.logger, não pelo logger raiz: configure_logging() só configura o
+    # logger "pdfstamp" e a propagação para a raiz está desligada
+    records: list[logging.LogRecord] = []
+
+    class _Collector(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            records.append(record)
+
+    module_logger = logging.getLogger("pdfstamp.cli")
+    handler = _Collector()
+    previous_level = module_logger.level
+    module_logger.addHandler(handler)
+    module_logger.setLevel(logging.DEBUG)
+    try:
+        exit_code = main(
+            ["text", "--input", str(input_pdf.name), "--output", "output.pdf", "--text", "X"]
+        )
+    finally:
+        module_logger.removeHandler(handler)
+        module_logger.setLevel(previous_level)
 
     assert exit_code == EXIT_EXECUTION_ERROR
-    assert "Erro inesperado" in capsys.readouterr().err
+    captured = capsys.readouterr()
+    assert "Erro inesperado" in captured.err
+    # a exceção inesperada é registrada com exc_info (o traceback vai para o
+    # arquivo de log), e nunca despejada nua pelo excepthook do Python: o único
+    # bloco "Traceback ..." em stderr é o do registro de log capturado pela
+    # suíte, exatamente uma vez; a pilha termina tratada dentro do logging
+    assert any(record.exc_info is not None for record in records)
+    assert captured.err.count("Traceback (most recent call last)") == 1
+    assert "RuntimeError: falha inesperada simulada" in captured.err
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="não é possível testar aviso de root sem ser root")

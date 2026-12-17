@@ -174,6 +174,21 @@ def _add_traceability_arguments(parser: argparse.ArgumentParser) -> None:
     _add_classification_argument(parser)
 
 
+def _print_to_console(text: str) -> None:
+    """Escreve no stdout, tolerando consoles sem suporte aos caracteres do texto.
+
+    O código de saída continua 0: o trabalho foi feito. Um console Windows em
+    cp1252, por exemplo, não representa todos os nomes e avisos com emojis;
+    perder o resumo é aceitável, derrubar o processo com UnicodeEncodeError é
+    pior (o arquivo já foi escrito).
+    """
+    try:
+        print(text, flush=True)
+    except UnicodeEncodeError:
+        encoding = getattr(sys.stdout, "encoding", None) or "desconhecida"
+        logger.warning("Console não suportou caracteres de saída (encoding=%s)", encoding)
+
+
 def _add_classification_argument(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--classification",
@@ -422,7 +437,7 @@ def _execute_job(job: StampJob) -> None:
         result.output_path,
         result.doc_id,
     )
-    print(result.output_path)
+    _print_to_console(str(result.output_path))
 
 
 def _load_config_stamps(raw_config_path: str, base_dir: Path) -> list[ResolvedStamp]:
@@ -454,7 +469,7 @@ def _build_batch_job(args: argparse.Namespace) -> BatchJob:
 
 
 def _print_output_path(result: JobResult) -> None:
-    print(result.output_path, flush=True)
+    _print_to_console(str(result.output_path))
 
 
 def _run_batch_command(args: argparse.Namespace) -> None:
@@ -511,6 +526,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         return exc.exit_code
     except KeyboardInterrupt:
         return EXIT_INTERRUPTED
+    except UnicodeEncodeError as exc:
+        # caminho de saída excepcional: a impressão interna já trata o caso,
+        # isto é a última linha de defesa para UTF-16-surrogates etc.
+        encoding = getattr(sys.stdout, "encoding", None) or "desconhecida"
+        logger.warning("Console não suportou caracteres de saída (encoding=%s): %s", encoding, exc)
+        return EXIT_SUCCESS
     except Exception as exc:  # conversão final: qualquer falha vira código de saída 1
         logger.debug("Erro inesperado ao executar comando '%s'", args.command, exc_info=True)
         print(f"Erro inesperado: {exc}", file=sys.stderr)
