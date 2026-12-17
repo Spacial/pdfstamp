@@ -7,7 +7,7 @@
 
 ## Objetivo
 Documentação de usuário completa das funcionalidades novas e uma revisão
-independente e rigorosa (idealmente feita por outro agente) contra o `CLAUDE.md`.
+independente e rigorosa (idealmente feita por outro agente) contra o `docs/agents.md`.
 
 ## Critérios de aceite
 - [x] README com seções: variáveis, `--count`, `--trace`/`--doc-id`,

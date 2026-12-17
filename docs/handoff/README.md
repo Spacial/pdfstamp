@@ -7,7 +7,8 @@ necessário vive aqui e no git.
 ## Objetivo do ciclo atual
 
 Trazer para o `pdfstamp` as ideias úteis dos protótipos em `old/` (`cria_marca.sh`,
-`pdf_meta_stamp.py`), reimplementadas com a qualidade exigida pelo `CLAUDE.md`:
+`pdf_meta_stamp.py`), reimplementadas com a qualidade exigida por
+[`docs/agents.md`](agents.md):
 
 | # | Funcionalidade | Tarefas |
 |---|---|---|
@@ -70,7 +71,7 @@ decisão de manter `PageSelectionError(UsageError)` documentada lá).
       `logging_config.py` continuam em 100%; módulos novos do `core/` em 100%.
 - [ ] `ruff check . && ruff format --check .`, `mypy src`, `bandit -r src -q`,
       `pip-audit` limpos.
-- [ ] Nenhuma regra de segurança do `CLAUDE.md` enfraquecida.
+- [ ] Nenhuma regra de segurança de [`docs/agents.md`](agents.md) enfraquecida.
 - [ ] `cli.py` continua sem regra de negócio (só parsing, orquestração e exit codes).
 - [ ] Funções com no máximo ~3 parâmetros (acima disso, `dataclass`).
 - [ ] README atualizado se a interface pública mudou.
