@@ -73,6 +73,7 @@ class StampJob:
     classification: Classification | None = None
     row_number: int | None = None  # só no lote: exposto como {row}
     source_sha256: str | None = None  # pré-calculado pelo lote para não reler a entrada
+    password: str | None = None  # senha do PDF de entrada resolvida na camada CLI (T12)
 
     def __post_init__(self) -> None:
         if refers_to_same_file(self.input_path, self.output_path):
@@ -117,6 +118,7 @@ def run_job(job: StampJob, environment: JobEnvironment | None = None) -> JobResu
         rng=env.rng,
         metadata=metadata,
         variables={**job.variables, **_builtin_variables(job, doc_id, created_at)},
+        password=job.password,
     )
     stamped_count = stamp_multi(job.input_path, job.output_path, stamps, options)
     return JobResult(

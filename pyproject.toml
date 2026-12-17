@@ -20,6 +20,7 @@ classifiers = [
     "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
 ]
 dependencies = [
+    "pikepdf>=9,<11",
     "pypdf>=6.16.1,<7",
     "reportlab>=4.2.5,<5",
     "Pillow>=13.0.0,<14",

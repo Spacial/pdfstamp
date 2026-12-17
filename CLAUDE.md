@@ -71,7 +71,7 @@ Níveis expostos ao usuário: `debug`, `info`, `warning`, `critical` (o `error` 
 2. **Código dinâmico**: proibido `eval`, `exec`, `pickle` com dados externos e `yaml.load` (use `yaml.safe_load`).
 3. **Caminhos**: todo caminho vindo do usuário passa por `security.resolve_safe_path()`, que resolve symlinks e impede escapar do diretório base (path traversal).
 4. **Arquivos criados**: permissões restritivas (`0o600` arquivos, `0o700` diretórios). Arquivos temporários só via `tempfile` (`mkstemp`/`TemporaryDirectory`), nunca nomes previsíveis em `/tmp`.
-5. **Segredos**: lidos de variáveis de ambiente ou do keychain do sistema; nunca hardcoded, nunca em argumentos de linha de comando (aparecem no `ps`), nunca commitados. Para entrada interativa, `getpass.getpass()`.
+5. **Segredos**: lidos de variáveis de ambiente ou do keychain do sistema; nunca hardcoded, nunca em argumentos de linha de comando (aparecem no `ps`), nunca commitados. Para entrada interativa, `getpass.getpass()`. A senha de PDF protegido (`--password`, D15) aceita `env:`/`file:` exatamente por isso; o valor nunca aparece em logs, stderr, audit log nem metadados, e o PDF de saída é regravado sem proteção.
 6. **Privilégios**: o CLI não deve exigir root. Se `os.geteuid() == 0` sem necessidade, emitir `warning`.
 7. **Entrada**: validar tipo, tamanho e formato no limite (argparse + validadores). Rejeitar em vez de "consertar".
 8. **Rede** (se houver): TLS verificado (nunca `verify=False`), timeouts explícitos.

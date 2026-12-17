@@ -50,7 +50,7 @@ from pdfstamp.errors import (
     UsageError,
 )
 from pdfstamp.logging_config import LOG_LEVEL_NAMES, configure_logging
-from pdfstamp.security import resolve_safe_path, warn_if_running_as_root
+from pdfstamp.security import resolve_document_password, resolve_safe_path, warn_if_running_as_root
 
 logger = logging.getLogger(__name__)
 
@@ -123,6 +123,16 @@ def _add_position_arguments(parser: argparse.ArgumentParser) -> None:
         help=(
             f"Estampas por página, cada uma numa posição sorteada (1-{MAX_REPETITIONS}; "
             "acima de 1 exige --random). Padrão: 1."
+        ),
+    )
+
+
+def _add_password_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--password",
+        default=None,
+        help=(
+            "Senha do PDF de entrada: literal, file:<caminho> ou env:<VAR>. Nunca aparece em logs."
         ),
     )
 
@@ -230,6 +240,7 @@ def _add_text_subcommand(subparsers: argparse._SubParsersAction[argparse.Argumen
         "--rotation", type=float, default=0.0, help="Rotação em graus (padrão: 0)."
     )
     _add_traceability_arguments(text_parser)
+    _add_password_argument(text_parser)
 
 
 def _add_image_subcommand(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -256,6 +267,7 @@ def _add_image_subcommand(subparsers: argparse._SubParsersAction[argparse.Argume
         "--rotation", type=float, default=0.0, help="Rotação em graus (padrão: 0)."
     )
     _add_traceability_arguments(image_parser)
+    _add_password_argument(image_parser)
 
 
 def _add_combine_subcommand(
@@ -270,6 +282,7 @@ def _add_combine_subcommand(
         "--config", required=True, help="Caminho do arquivo YAML com a lista de estampas."
     )
     _add_traceability_arguments(combine_parser)
+    _add_password_argument(combine_parser)
 
 
 def _add_batch_subcommand(
@@ -316,6 +329,7 @@ def _add_batch_subcommand(
     _add_metadata_argument(batch_parser)
     _add_variables_argument(batch_parser)
     _add_classification_argument(batch_parser)
+    _add_password_argument(batch_parser)
 
 
 def _parse_color(raw: str) -> tuple[float, float, float]:
@@ -410,6 +424,13 @@ def _resolve_stamp(stamp_config: StampConfig, base_dir: Path) -> ResolvedStamp:
     return ResolvedImageStamp(spec=stamp_config.spec, image_path=image_path)
 
 
+def _build_password(args: argparse.Namespace) -> str | None:
+    raw = getattr(args, "password", None)
+    if raw is None:
+        return None
+    return resolve_document_password(raw)
+
+
 def _build_job(args: argparse.Namespace, stamps: Sequence[ResolvedStamp]) -> StampJob:
     input_path, output_path = _resolve_io_paths(args)
     return StampJob(
@@ -421,6 +442,7 @@ def _build_job(args: argparse.Namespace, stamps: Sequence[ResolvedStamp]) -> Sta
         doc_id=args.doc_id,
         trace=args.trace,
         classification=_parse_classification(args.classification),
+        password=_build_password(args),
     )
 
 
@@ -464,6 +486,7 @@ def _build_batch_job(args: argparse.Namespace) -> BatchJob:
         metadata=parse_metadata_pairs(args.metadata),
         variables=parse_variable_pairs(args.var),
         classification=_parse_classification(args.classification),
+        password=_build_password(args),
         protected_paths=frozenset({recipients_path, config_path, *log_paths}),
     )
 

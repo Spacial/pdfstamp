@@ -12,7 +12,7 @@ import os
 import stat
 import tempfile
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import BinaryIO
 
@@ -90,6 +90,63 @@ def mask_secret(secret: str) -> str:
 def set_owner_only_file_permissions(path: str | os.PathLike[str]) -> None:
     """Restringe as permissões de um arquivo já existente a 0o600."""
     os.chmod(path, FILE_PERMISSIONS)
+
+
+def resolve_document_password(value: str, password_env: Mapping[str, str] | None = None) -> str:
+    """Resolve o valor de `--password` em T12/D15: literal, `file:` ou `env:`.
+
+    Aceita três formas (precedente: `--audit-log env:`):
+      - `env:<VAR>` — lê a senha da variável de ambiente `<VAR>`;
+      - `file:<caminho>` — lê a primeira linha do arquivo (UTF-8, sem o
+        quebra de linha final); o caminho passa pela mesma regra de
+        containment do `--audit-log` (D10): resolvido a partir do CWD e só
+        pode apontar para dentro dele;
+      - qualquer outro valor — senha literal. Os prefixos `env:`/`file:` são
+        reservados: uma senha literal que comece com eles deve vir de
+        arquivo ou variável de ambiente (documentado em D15).
+
+    A senha retornada nunca deve ser escrita em logs nem aparecer em
+    mensagens; erros citam apenas a origem. `password_env` permite injetar o
+    ambiente (testes); padrão: `os.environ`.
+
+    Origem: docs/handoff/tasks/T12-pdfs-protegidos.md
+    """
+    if not value or not value.strip():
+        raise UsageError("--password exige um valor não vazio (literal, env: ou file:).")
+    if value.startswith("env:"):
+        name = value.removeprefix("env:")
+        if not name or not name.isidentifier():
+            # a mensagem cita apenas o prefixo, jamais um valor (D15)
+            raise UsageError("--password env: exige o nome de uma variável válida.")
+        env = password_env if password_env is not None else os.environ
+        resolved = env.get(name)
+        if resolved is None:
+            # a mensagem cita a variável, jamais o valor (D15)
+            raise UsageError(f"A variável de ambiente {name} não está definida.")
+        if not resolved.strip():
+            raise UsageError(f"A variável de ambiente {name} está vazia.")
+        return resolved
+    if value.startswith("file:"):
+        raw_path = value.removeprefix("file:")
+        if not raw_path:
+            raise UsageError("--password file: exige um caminho de arquivo.")
+        # O arquivo de senha é material sensível: ele só pode estar dentro do
+        # CWD, mesmo critério do --audit-log (D10). Sem isso, um `file:` mal
+        # colocado expõe conteúdo de qualquer caminho legível.
+        path = resolve_safe_path(raw_path, Path.cwd())
+        try:
+            content = path.read_text(encoding="utf-8")
+        except OSError as exc:
+            # PermissionError aqui é ler a SENHA, não escrever saída: a ação
+            # correta é de uso (chmod/caminho), não "rodar sem --out".
+            raise UsageError(
+                f"Não foi possível ler o arquivo de senha: {path.name} ({str(exc).capitalize()})"
+            ) from exc
+        first_line = content.splitlines()[0].strip() if content else ""
+        if not first_line:
+            raise UsageError(f"O arquivo de senha está vazio: {path.name}")
+        return first_line
+    return value
 
 
 def set_owner_only_directory_permissions(path: str | os.PathLike[str]) -> None:

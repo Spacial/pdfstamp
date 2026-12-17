@@ -9,6 +9,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+import pikepdf
 from pypdf import PageObject, PdfReader, PdfWriter, Transformation
 from pypdf.errors import PdfReadError
 
@@ -41,7 +42,12 @@ from pdfstamp.core.templating import (
     render_template,
 )
 from pdfstamp.core.text_stamp import baseline_origin, measure_text_box, render_text_overlay
-from pdfstamp.errors import ExecutionError, InvalidPdfError, UsageError
+from pdfstamp.errors import (
+    ExecutionError,
+    InvalidPdfError,
+    PasswordRequiredError,
+    UsageError,
+)
 from pdfstamp.security import write_private_file_atomically
 
 logger = logging.getLogger(__name__)
@@ -61,6 +67,9 @@ class StampOptions:
     rng: random.Random | None = None
     metadata: Mapping[str, str] = field(default_factory=dict)
     variables: Mapping[str, str] = field(default_factory=dict)
+    password: str | None = None
+    """Senha do PDF de entrada (T12). None = sem senha: um PDF protegido é
+    rejeitado com PasswordRequiredError. A saída nunca é recriptografada."""
 
 
 def stamp_text(
@@ -69,15 +78,23 @@ def stamp_text(
     spec: TextStampSpec,
     rng: random.Random | None = None,
     metadata: dict[str, str] | None = None,
+    options: StampOptions | None = None,
 ) -> int:
     """Aplica `spec` às páginas selecionadas de `input_path`, gerando `output_path`.
 
     Retorna o número de páginas efetivamente estampadas. `rng` pode ser
     injetado para posicionamento aleatório determinístico em testes.
     `metadata`, se informado, é mesclado aos metadados do PDF de saída.
+    `options`, se informado (T12), traz a senha de descriptografia entre
+    outras opções; `rng`/`metadata` explícitos têm precedência.
     """
-    options = StampOptions(rng=rng, metadata=metadata or {})
-    return stamp_multi(input_path, output_path, [ResolvedTextStamp(spec=spec)], options)
+    base = options or StampOptions()
+    effective = replace(
+        base,
+        rng=rng if rng is not None else base.rng,
+        metadata=dict(metadata) if metadata is not None else dict(base.metadata),
+    )
+    return stamp_multi(input_path, output_path, [ResolvedTextStamp(spec=spec)], effective)
 
 
 def stamp_image(
@@ -87,16 +104,24 @@ def stamp_image(
     spec: ImageStampSpec,
     rng: random.Random | None = None,
     metadata: dict[str, str] | None = None,
+    options: StampOptions | None = None,
 ) -> int:
     """Aplica uma estampa de imagem (`image_path`) às páginas selecionadas.
 
     Retorna o número de páginas efetivamente estampadas. `rng` pode ser
     injetado para posicionamento aleatório determinístico em testes.
     `metadata`, se informado, é mesclado aos metadados do PDF de saída.
+    `options`, se informado (T12), traz a senha de descriptografia entre
+    outras opções; `rng`/`metadata` explícitos têm precedência.
     """
     stamp = ResolvedImageStamp(spec=spec, image_path=image_path)
-    options = StampOptions(rng=rng, metadata=metadata or {})
-    return stamp_multi(input_path, output_path, [stamp], options)
+    base = options or StampOptions()
+    effective = replace(
+        base,
+        rng=rng if rng is not None else base.rng,
+        metadata=dict(metadata) if metadata is not None else dict(base.metadata),
+    )
+    return stamp_multi(input_path, output_path, [stamp], effective)
 
 
 def stamp_multi(
@@ -122,7 +147,7 @@ def stamp_multi(
     effective_options = options if options is not None else StampOptions()
     validate_templates(stamps, effective_options)
 
-    reader = _read_pdf(input_path)
+    reader = _read_pdf(input_path, effective_options.password)
     writer = PdfWriter(clone_from=reader)
     total_page_applications = 0
 
@@ -274,18 +299,71 @@ def _text_positions(
     return [baseline_origin(spec, center) for center in positions]
 
 
-def _read_pdf(input_path: Path) -> PdfReader:
+def _read_pdf(input_path: Path, password: str | None = None) -> PdfReader:
     try:
-        reader = PdfReader(str(input_path))
-    except (PdfReadError, FileNotFoundError, OSError) as exc:
+        data = input_path.read_bytes()
+    except OSError as exc:
+        raise InvalidPdfError(f"Não foi possível ler o PDF de entrada: {input_path.name}") from exc
+    return _open_pdf_bytes(data, input_path, password)
+
+
+def _open_pdf_bytes(data: bytes, input_path: Path, password: str | None = None) -> PdfReader:
+    """Abre bytes de PDF (decifrando se preciso) e devolve um PdfReader em claro.
+
+    Compartilhado entre o PDF de entrada principal e PDFs usados como imagem
+    (T12): mesmo tratamento de senha e mesmas mensagens.
+    """
+    if b"/Encrypt" in data:
+        # T12: a pipeline pypdf não decifra sem provedor criptográfico extra,
+        # então o pikepdf devolve os bytes em claro antes do clone. A saída
+        # estampada sai sem criptografia (mesma decisão do protótipo old/).
+        data = _decrypt_pdf_bytes(data, input_path.name, password)
+    return _open_plain_pdf(data, input_path)
+
+
+def _open_plain_pdf(data: bytes, input_path: Path) -> PdfReader:
+    """Valida bytes já em claro: abre, rejeita cifrados restantes e sem páginas."""
+    try:
+        reader = PdfReader(io.BytesIO(data), strict=False)
+    except (PdfReadError, ValueError, OSError) as exc:
         raise InvalidPdfError(f"Não foi possível ler o PDF de entrada: {input_path.name}") from exc
     if reader.is_encrypted:
-        raise InvalidPdfError(
-            f"O PDF de entrada está criptografado e não pode ser estampado: {input_path.name}"
+        # criptografias que o detector de marcador não pega (ex.: alguns R=5):
+        # mesma classe de erro de senha, mensagem só com o nome do arquivo
+        raise PasswordRequiredError(
+            f"O PDF de entrada está protegido por senha: {input_path.name}. "
+            "Forneça --password para estampá-lo."
         )
     if len(reader.pages) == 0:
         raise InvalidPdfError(f"O PDF de entrada não possui páginas: {input_path.name}")
     return reader
+
+
+def _decrypt_pdf_bytes(data: bytes, name: str, password: str | None) -> bytes:
+    """Decifra um PDF protegido e devolve os bytes em claro (sem criptografia).
+
+    O pikepdf não distingue senha ausente de senha errada: quem decide a
+    mensagem é a presença ou não da senha resolvida na camada de segurança.
+    Nem a senha nem o caminho completo jamais aparecem na mensagem ou no log.
+    """
+    try:
+        pdf = pikepdf.open(io.BytesIO(data), password=password or "")
+    except pikepdf.PasswordError as exc:
+        if password is None:
+            raise PasswordRequiredError(
+                f"O PDF de entrada está protegido por senha: {name}. "
+                "Use --password para informá-la."
+            ) from exc
+        raise PasswordRequiredError(f"A senha informada não abre o PDF de entrada: {name}") from exc
+    except pikepdf.PikepdfError as exc:
+        raise InvalidPdfError(f"Não foi possível ler o PDF de entrada: {name}") from exc
+    with pdf:
+        buffer = io.BytesIO()
+        try:
+            pdf.save(buffer)
+        except pikepdf.PikepdfError as exc:
+            raise InvalidPdfError(f"Não foi possível ler o PDF de entrada: {name}") from exc
+        return buffer.getvalue()
 
 
 def _write_pdf(writer: PdfWriter, output_path: Path) -> None:

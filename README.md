@@ -279,6 +279,34 @@ de controle. Chaves repetidas são rejeitadas, assim como as que o próprio
 pdfstamp grava (`PdfStamp*` e `Classification`), para que um rastro de
 auditoria não possa ser forjado.
 
+### PDFs protegidos por senha (`--password`)
+
+Disponível em `text`, `image`, `combine` e `batch`. O PDF de entrada é
+descriptografado em memória (a senha não é escrita em lugar nenhum: nem em
+log, nem em stderr, nem no arquivo de auditoria) e o PDF de saída é gravado
+**sem** proteção — não há opção de recriptografar.
+
+```bash
+# literal (visível no histórico do shell: evite em ambientes compartilhados)
+pdfstamp text --input protegido.pdf --output saida.pdf --text "X" --password "senha123"
+
+# variável de ambiente (recomendado)
+export PDF_PASSWORD='senha123'
+pdfstamp text --input protegido.pdf --output saida.pdf --text "X" --password env:PDF_PASSWORD
+
+# arquivo (somente a 1ª linha; caminho relativo ao CWD, sem sair dele)
+pdfstamp text --input protegido.pdf --output saida.pdf --text "X" --password file:.se/senha.txt
+```
+
+- Prefixos reservados `env:` e `file:`: para uma senha literal que comece com
+  um deles, use `file:` ou `env:` de qualquer forma (o prefixo não tem escape).
+- Se o PDF exigir senha e nenhuma for informada, a mensagem diz para usar
+  `--password` e o código de saída é `2` (erro de uso); senha incorreta
+  também é `2`. Uma senha por execução (no `batch`, vale para todos os
+  documentos do lote).
+- Se o PDF exigir apenas senha de dono ("permissões"), o pdfstamp abre com a
+  senha de usuário vazia e remove a proteção.
+
 ## Desenvolvimento
 
 ```bash

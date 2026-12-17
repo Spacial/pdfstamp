@@ -51,5 +51,13 @@ class InvalidImageError(ExecutionError):
     """O arquivo de imagem não é válido, está corrompido ou não é suportado."""
 
 
+class PasswordRequiredError(UsageError):
+    """O PDF exige senha que não foi fornecida ou está incorreta (T12, D15).
+
+    A mensagem nunca deve conter a senha, apenas a origem dela
+    (``--password``, ``--password file:...`` ou ``--password env:...``).
+    """
+
+
 class UnsafeSvgError(SecurityError):
     """O arquivo SVG contém construções perigosas (DTD, entidades, referências externas)."""

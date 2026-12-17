@@ -1,12 +1,19 @@
 import random
 import stat
+from pathlib import Path
 
 import pytest
 from pypdf import PdfReader, PdfWriter
 
-from pdfstamp.core.models import FixedPosition, PageSelection, RandomPosition, TextStampSpec
-from pdfstamp.core.pdf_processor import stamp_text
-from pdfstamp.errors import ExecutionError, InvalidPdfError
+from pdfstamp.core.models import (
+    FixedPosition,
+    ImageStampSpec,
+    PageSelection,
+    RandomPosition,
+    TextStampSpec,
+)
+from pdfstamp.core.pdf_processor import StampOptions, stamp_image, stamp_text
+from pdfstamp.errors import ExecutionError, InvalidPdfError, PasswordRequiredError
 
 
 def test_stamp_text_stamps_single_selected_page(make_pdf, tmp_path):
@@ -82,20 +89,103 @@ def test_stamp_text_raises_for_corrupted_pdf(tmp_path):
         stamp_text(corrupted, output_pdf, spec)
 
 
-def test_stamp_text_raises_for_encrypted_pdf(make_pdf, tmp_path):
-    plain_pdf = make_pdf(page_count=1)
-    encrypted_pdf = tmp_path / "encrypted.pdf"
-    reader = PdfReader(str(plain_pdf))
+def _make_encrypted_pdf(source: Path, target: Path, *, user_password: str) -> Path:
+    reader = PdfReader(str(source))
     writer = PdfWriter()
     writer.append(reader)
-    writer.encrypt(user_password="secret", owner_password="secret-owner")
+    writer.encrypt(user_password=user_password, owner_password=f"{user_password}-owner")
+    with target.open("wb") as handle:
+        writer.write(handle)
+    return target
+
+
+def test_stamp_text_raises_password_required_for_encrypted_pdf(make_pdf, tmp_path):
+    encrypted_pdf = _make_encrypted_pdf(
+        make_pdf(page_count=1), tmp_path / "encrypted.pdf", user_password="segredo"
+    )
+    output_pdf = tmp_path / "output.pdf"
+    spec = TextStampSpec(text="X", position=FixedPosition(x=10, y=10))
+
+    with pytest.raises(PasswordRequiredError):
+        stamp_text(encrypted_pdf, output_pdf, spec)
+
+
+def test_stamp_text_decrypts_with_correct_password_and_output_is_plain(make_pdf, tmp_path):
+    encrypted_pdf = _make_encrypted_pdf(
+        make_pdf(page_count=2), tmp_path / "encrypted.pdf", user_password="segredo"
+    )
+    output_pdf = tmp_path / "output.pdf"
+    spec = TextStampSpec(text="X", position=FixedPosition(x=10, y=10))
+
+    stamp_text(encrypted_pdf, output_pdf, spec, options=StampOptions(password="segredo"))
+
+    text = PdfReader(str(output_pdf)).pages[0].extract_text()
+    assert "X" in text
+    # T12: a saída é regravada sem cifra — reabre sem senha.
+    assert not PdfReader(str(output_pdf)).is_encrypted
+
+
+def test_stamp_text_raises_password_required_for_wrong_password(make_pdf, tmp_path):
+    encrypted_pdf = _make_encrypted_pdf(
+        make_pdf(page_count=1), tmp_path / "encrypted.pdf", user_password="segredo"
+    )
+    output_pdf = tmp_path / "output.pdf"
+    spec = TextStampSpec(text="X", position=FixedPosition(x=10, y=10))
+
+    with pytest.raises(PasswordRequiredError):
+        stamp_text(encrypted_pdf, output_pdf, spec, options=StampOptions(password="errada"))
+
+
+def test_stamp_text_opens_owner_only_pdf_with_owner_password(make_pdf, tmp_path):
+    source = make_pdf(page_count=1)
+    encrypted_pdf = tmp_path / "owner-only.pdf"
+    reader = PdfReader(str(source))
+    writer = PdfWriter()
+    writer.append(reader)
+    # Nenhuma permissão: o usuário comum não consegue abrir; a senha do
+    # proprietário abre mesmo assim (T12).
+    writer.encrypt(user_password="usuario", owner_password="dono", permissions_flag=0)
     with encrypted_pdf.open("wb") as handle:
         writer.write(handle)
     output_pdf = tmp_path / "output.pdf"
     spec = TextStampSpec(text="X", position=FixedPosition(x=10, y=10))
 
-    with pytest.raises(InvalidPdfError):
-        stamp_text(encrypted_pdf, output_pdf, spec)
+    stamp_text(encrypted_pdf, output_pdf, spec, options=StampOptions(password="dono"))
+
+    assert "X" in PdfReader(str(output_pdf)).pages[0].extract_text()
+
+
+@pytest.mark.parametrize(
+    ("password", "expected"),
+    [(None, PasswordRequiredError), ("errada", PasswordRequiredError), ("segredo", None)],
+)
+def test_stamp_image_password_matrix(make_pdf, make_png, tmp_path, password, expected):
+    encrypted_pdf = _make_encrypted_pdf(
+        make_pdf(page_count=1), tmp_path / "encrypted.pdf", user_password="segredo"
+    )
+    output_pdf = tmp_path / "output.pdf"
+    spec = ImageStampSpec(position=FixedPosition(x=10, y=10))
+
+    if expected is None:
+        assert (
+            stamp_image(
+                encrypted_pdf,
+                output_pdf,
+                make_png("stamp.png"),
+                spec,
+                options=StampOptions(password=password),
+            )
+            == 1
+        )
+    else:
+        with pytest.raises(expected):
+            stamp_image(
+                encrypted_pdf,
+                output_pdf,
+                make_png("stamp.png"),
+                spec,
+                options=StampOptions(password=password),
+            )
 
 
 def test_stamp_text_raises_for_pdf_with_no_pages(tmp_path):

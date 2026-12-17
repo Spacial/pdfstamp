@@ -169,6 +169,35 @@ log, manifesto, duplicatas) ignoram maiúsculas/minúsculas (`casefold`), porque
 APFS e NTFS não diferenciam por padrão — é preferível rejeitar um caso legítimo
 em sistemas que diferenciam do que destruir um arquivo.
 
+## D15 — Senha de PDF: resolução na borda, descriptografia na leitura, zero eco
+**Data:** 2026-12-17.
+**Estado:** aceita.
+**Contexto:** T12. O PDF de entrada pode estar criptografado (AES-256). A senha é
+segredo: não pode aparecer em logs, mensagens de erro, auditoria nem `--dry-run`.
+A folha previa `core/document.py`/`open_pdf`, que não existem; o ponto único de
+abertura é `core/pdf_processor.py` (`_read_pdf`/`_open_pdf_bytes`, usados por
+`stamp_text`/`stamp_image` e, via `open`, por `core/job.py` e `core/batch.py`).
+**Decisões:**
+1. Resolvido na borda (CLI/SDK), nunca lido de arquivo de configuração.
+2. `resolve_document_password(valor, environ)` em `security.py`: `env:<NOME>`
+   (nome deve ser identificador válido; valor vazio/ausente é erro),
+   `file:<caminho>` (primeira linha; caminho contido no CWD com `resolve_safe_path`,
+   critério D10; symlink que escapa é bloqueado) e literal (prefixos reservados;
+   sem escape intencional — senha que comece com eles deve ir por `file:`).
+   Nenhum erro ecoa o valor.
+3. `--password` nos sub-comandos de aplicação (`text`, `image`, `combine`, `batch`);
+   em batch vale para todos os PDFs.
+4. Descriptografia em `core/pdf_processor.py`: `StampOptions.password`
+   (parâmetro `options=`) → `pypdf.decrypt` na leitura; pikepdf cai no caminho
+   `PdfReadError`/`pdferrors` preservando a distinção: sem senha e o arquivo pede
+   senha → `PasswordRequiredError`; senha incorreta → mesma classe com mensagem
+   própria. Erro de senha é `UsageError` (exit 2); arquivo inexistente continua
+   `ExecutionError` (exit 4).
+5. A saída é sempre salva sem criptografia (o writer não recriptografa); senhas por
+   documento em batch ficam fora de escopo (folha T12).
+**Consequência:** `PasswordRequiredError(UsageError)`; teste obrigatório verifica
+que a senha-sentinel nunca aparece em stderr/auditoria/`--dry-run`.
+
 ## D14 — Páginas com `/Rotate`: girar o overlay, não a página
 
 Substitui a abordagem inicial da T09 (`transfer_rotation_to_content`), que
