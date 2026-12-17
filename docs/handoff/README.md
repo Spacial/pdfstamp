@@ -21,6 +21,11 @@ Trazer para o `pdfstamp` as ideias úteis dos protótipos em `old/` (`cria_marca
 
 Estados possíveis: `pendente` · `em andamento` · `concluída` · `bloqueada`.
 
+Além das tarefas numeradas, há a ficha
+[HANDOFF-EXCEPTIONS.md](HANDOFF-EXCEPTIONS.md) — análise de tratamento de
+exceções, concluída em 2026-12-17 (pendências P1/P2 fechadas ou decididas;
+decisão de manter `PageSelectionError(UsageError)` documentada lá).
+
 | Tarefa | Título | Depende de | Estado | Commit |
 |---|---|---|---|---|
 | [T01](tasks/T01-fundacao.md) | Fundação: `StampOptions`, exclusão de `old/` | — | concluída | `git log --grep '\[T01\]'` |
