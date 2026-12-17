@@ -18,7 +18,7 @@ senha e sem meio de fornecê-la.
 
 Pontos não óbvios:
 
-1. **Senha nunca vai para CLI nem log** (regra do CLAUDE.md: segredos não vão
+1. **Senha nunca vai para CLI nem log** (regra do docs/agents.md: segredos não vão
    para log). A flag deve aceitar `=` (literal), `file:` (arquivo) e `env:`
    (variável de ambiente), no estilo `curl --netrc-file`, para permitir uso sem
    expor a senha no histórico de shell nem em `ps`.
@@ -77,7 +77,7 @@ PDF é `open_pdf`; as funções puras continuam recebendo `reader`/`source`.
   `src/pdfstamp/core/stamp.py` (thread de `password` no caminho `source=`),
   `src/pdfstamp/core/batch.py` (`BatchOptions.password`), `src/pdfstamp/cli.py`
   (flag `--password` + resolução de `file:`/`env:`), `tests/`, `README.md`,
-  `CLAUDE.md` (seção "Uso" de apply/batch), `docs/handoff/DECISIONS.md`,
+  `docs/agents.md` (seção "Uso" de apply/batch), `docs/handoff/DECISIONS.md`,
   `docs/handoff/README.md`.
 
 ## Critérios de aceite

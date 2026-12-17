@@ -110,7 +110,7 @@ de contrato público sem bug real.
 ### Processo
 - [x] Decidir com o usuário se as mudanças em andamento devem ser commitadas
       — ✅ commitado (`d77c039` + `e94a7eb`).
-- [x] CLAUDE.md exige: 100% de cobertura em `security.py`, mensagens sem caminho
+- [x] docs/agents.md exige: 100% de cobertura em `security.py`, mensagens sem caminho
       absoluto, exceções locais ≠ builtins, exit codes 0/1/2/130.
       ✅ verificado em 2026-12-17: `security.py` 100% (84/84 statements);
       nenhum raise de builtin em fluxo de negócio (só subclasses de

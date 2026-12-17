@@ -1,11 +1,11 @@
 # AGENTS.md
 
-Ponto de entrada para **qualquer** agente de IA (Claude, Codex, Gemini, Copilot etc.)
-ou pessoa que vá trabalhar neste repositório.
+Ponto de entrada para **qualquer** agente de IA (Claude, Codex, Gemini, Copilot,
+OpenCode etc.) ou pessoa que vá trabalhar neste repositório.
 
-1. Leia [CLAUDE.md](CLAUDE.md) — regras obrigatórias de arquitetura, segurança,
-   logging, testes e códigos de saída. Elas valem para todos os agentes, não só
-   para o Claude.
+1. Leia [docs/agents.md](docs/agents.md) — regras obrigatórias de arquitetura,
+   segurança, logging, testes e códigos de saída. Elas valem para todos os
+   agentes, não só para o Claude.
 2. Leia [docs/handoff/README.md](docs/handoff/README.md) — protocolo de handoff,
    quadro de status das tarefas e definição de pronto.
 3. Leia [docs/handoff/DECISIONS.md](docs/handoff/DECISIONS.md) antes de alterar

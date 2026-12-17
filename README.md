@@ -415,7 +415,7 @@ bandit -r src -q
 pip-audit
 ```
 
-Consulte [CLAUDE.md](CLAUDE.md) para as convenções completas do repositório e
+Consulte [docs/agents.md](docs/agents.md) para as convenções completas do repositório e
 [AGENTS.md](AGENTS.md) / [docs/handoff/](docs/handoff/README.md) para o
 protocolo de handoff entre agentes (tarefas, decisões de design e status).
 

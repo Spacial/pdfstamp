@@ -120,7 +120,7 @@ seguro — cada destinatário recebe o próprio PDF com a própria senha.
   `tests/integration/test_protected_output.py`
 - Modificar: `cli.py`; `core/pdf_processor.py`; `core/batch.py`; `core/job.py`;
   `errors.py`; `core/audit.py` (campo booleano `protected`); `security.py` (doc);
-  `README.md`; `CLAUDE.md`; `docs/handoff/DECISIONS.md`
+  `README.md`; `docs/agents.md`; `docs/handoff/DECISIONS.md`
 - Não tocar: `core/renderers/*`; `core/stamp.py`; `core/document.py`; `oss.py`
 
 ## passos (TDD)
@@ -139,7 +139,7 @@ seguro — cada destinatário recebe o próprio PDF com a própria senha.
   `--protect`; `--no-owner-password` + `--owner-password` → exit 2; config inválida
   erro cedo, exit 2).
 - [x] 7. Auditoria: campo booleano `protected`; nunca o valor.
-- [x] 8. Documentação: README (seções novas), CLAUDE.md (regra 5 atualizada), D16 no
+- [x] 8. Documentação: README (seções novas), docs/agents.md (regra 5 atualizada), D16 no
   DECISIONS.md, quadro de status.
 
 ## Desvios da ficha (decididos na implementação — D16)
