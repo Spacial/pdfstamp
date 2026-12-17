@@ -2,9 +2,11 @@ import os
 import stat
 import sys
 import unicodedata
+from pathlib import Path
 
 import pytest
 
+import pdfstamp.security as security
 from pdfstamp.errors import PathTraversalError, UsageError
 from pdfstamp.security import (
     DIRECTORY_PERMISSIONS,
@@ -323,3 +325,116 @@ def test_write_private_file_atomically_does_not_truncate_hardlinked_file(tmp_pat
 
     assert original.read_bytes() == b"original"
     assert link.read_bytes() == b"novo"
+
+
+# ─── T12: resolve_document_password ───────────────────────────────────────────
+
+
+@pytest.fixture
+def in_cwd(tmp_path: Path):
+    """Rodar o corpo do teste com CWD = tmp_path (a regra D10 vale para o file: de senha)."""
+    import contextlib
+
+    @contextlib.contextmanager
+    def _ctx():
+        previous = os.getcwd()
+        os.chdir(tmp_path)
+        try:
+            yield tmp_path
+        finally:
+            os.chdir(previous)
+
+    return _ctx
+
+
+class TestResolveDocumentPassword:
+    """T12: resolução de senha com sentinela — nunca expor o segredo."""
+
+    def test_literal_password_returned_verbatim(self):
+        assert security.resolve_document_password("s3nh@-fort") == "s3nh@-fort"
+
+    def test_empty_string_rejected(self):
+        with pytest.raises(UsageError):
+            security.resolve_document_password("")
+
+    def test_whitespace_only_rejected(self):
+        with pytest.raises(UsageError):
+            security.resolve_document_password("   ")
+
+    def test_file_scheme_reads_first_line_and_strips(self, in_cwd):
+        with in_cwd() as cwd:
+            secret = cwd / "secret.txt"
+            secret.write_text("senha-do-documento\n\n  linha extra\n", encoding="utf-8")
+            assert security.resolve_document_password("file:secret.txt") == "senha-do-documento"
+
+    def test_file_scheme_accepts_absolute_path_inside_cwd(self, in_cwd):
+        with in_cwd() as cwd:
+            secret = cwd / "secret.txt"
+            secret.write_text("absoluta\n", encoding="utf-8")
+            assert security.resolve_document_password(f"file:{secret}") == "absoluta"
+
+    def test_file_scheme_missing_file_raises_usage_error(self, in_cwd):
+        with in_cwd():
+            with pytest.raises(UsageError, match="ler o arquivo de senha"):
+                security.resolve_document_password("file:inexistente.txt")
+
+    def test_file_scheme_empty_file_raises_usage_error(self, in_cwd):
+        with in_cwd() as cwd:
+            secret = cwd / "vazio.txt"
+            secret.write_text("\n \n", encoding="utf-8")
+            with pytest.raises(UsageError, match="vazio"):
+                security.resolve_document_password("file:vazio.txt")
+
+    def test_file_scheme_outside_cwd_raises_path_traversal(self):
+        with pytest.raises(PathTraversalError):
+            security.resolve_document_password("file:/etc/shadow")
+
+    def test_file_scheme_dotdot_escape_raises_path_traversal(self, in_cwd):
+        with in_cwd() as cwd:
+            sub = cwd / "sub"
+            sub.mkdir()
+            os.chdir(sub)
+            escaped = cwd / "segredo.txt"
+            escaped.write_text("senha", encoding="utf-8")
+            with pytest.raises(PathTraversalError):
+                security.resolve_document_password("file:../segredo.txt")
+
+    def test_env_scheme_reads_environment(self):
+        env = {"PDFSTAMP_PWD": "valor-do-env"}
+        assert security.resolve_document_password("env:PDFSTAMP_PWD", env) == "valor-do-env"
+
+    def test_env_scheme_unsafe_name_rejected(self):
+        with pytest.raises(UsageError):
+            security.resolve_document_password("env:nome invalido")
+
+    def test_env_scheme_missing_variable_raises_usage_error(self):
+        with pytest.raises(UsageError, match="não está definida"):
+            security.resolve_document_password("env:ABSENTE", {})
+
+    def test_env_scheme_empty_variable_rejected(self):
+        with pytest.raises(UsageError):
+            security.resolve_document_password("env:VAZIA", {"VAZIA": "  "})
+
+    def test_errors_never_leak_password(self, in_cwd):
+        """Aceite T12 (obrigatório): string-sentinela nunca aparece em mensagens."""
+        sentinel = "SENTINELA-SECRETA-42"
+        with in_cwd() as cwd:
+            empty_file = cwd / "vazio.txt"
+            empty_file.write_text("\n", encoding="utf-8")
+            cases: list = [
+                lambda: security.resolve_document_password(""),
+                lambda: security.resolve_document_password("file:vazio.txt"),
+                lambda: security.resolve_document_password("env:NAO_EXISTE", {}),
+                lambda: security.resolve_document_password("env:x y", {sentinel: "v"}),
+            ]
+            for case in cases:
+                with pytest.raises(UsageError) as excinfo:
+                    case()
+                assert sentinel not in str(excinfo.value)
+            # um literal inválido é retornado como está: jamais ecoado em erro,
+            # porque um erro com ele conteria a própria senha (D15)
+            assert security.resolve_document_password(sentinel, {}) == sentinel
+
+    def test_literal_never_touches_environment(self):
+        env = {"SENTINELA": "nao-deve-ser-usada"}
+        assert security.resolve_document_password("SEN-TINELA", env) == "SEN-TINELA"

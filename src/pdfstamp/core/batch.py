@@ -130,6 +130,7 @@ class BatchJob:
     metadata: Mapping[str, str] = field(default_factory=dict)
     variables: Mapping[str, str] = field(default_factory=dict)
     classification: Classification | None = None
+    password: str | None = None  # senha do PDF de entrada (T12): lote é uma entrada só
     # Arquivos que nenhuma saída pode sobrescrever (CSV, YAML, log…).
     protected_paths: frozenset[Path] = frozenset()
 
@@ -471,6 +472,7 @@ def _plan_copy(job: BatchJob, row: _RowInput, source_sha256: str) -> PlannedCopy
         classification=job.classification,
         row_number=row.number,
         source_sha256=source_sha256,
+        password=job.password,
     )
     return PlannedCopy(row_number=row.number, doc_id=doc_id, job=stamp_job, recipient=row.recipient)
 

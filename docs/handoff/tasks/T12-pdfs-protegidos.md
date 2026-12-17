@@ -1,6 +1,6 @@
 # T12 — Abrir e regravar PDFs protegidos por senha
 
-- **Estado**: pendente
+- **Estado**: concluída
 - **Depende de**: — (T01–T11 concluídas)
 - **Decisões**: D05, D12, D14; nova decisão necessária (ver "Decisões a registrar")
 - **Funcionalidade**: #1 (objetivo do ciclo atual no README: "PDFs protegidos por senha")
@@ -135,3 +135,27 @@ status em `docs/handoff/README.md`.
   e que `PasswordError` é levantada tanto por senha ausente quanto incorreta
   (a distinção entre os dois casos é feita pela presença/ausência de `--password`,
   não pela exceção).
+- 2026-12-17 — opencode (Qwen H200 TP2) — concluída. Implementação adaptada à
+  arquitetura real (a folha previa `core/document.py`/`open_pdf`, que não existem):
+  o ponto único de abertura é `core/pdf_processor.py`.
+  - `errors.py`: `PasswordRequiredError(UsageError)` → código 2 (D12 preservado:
+    arquivo inexistente continua `ExecutionError`/4; PDF cifrado corrompido
+    continua `InvalidPdfError`/1).
+  - `security.py`: `resolve_document_password(valor, environ)` com `env:<NOME>`,
+    `file:<caminho>` (1ª linha; contido no CWD via `resolve_safe_path`, critério
+    D10; symlink que escapa é bloqueado) e literal. Nenhum erro ecoa a senha.
+  - `core/pdf_processor.py`: `StampOptions.password`; `stamp_text`/`stamp_image`
+    aceitam `options=`. Descriptografia com `pypdf.decrypt` (AES-256) na leitura
+    (`_read_pdf`/`_open_pdf_bytes`), com retorno pikepdf pelo `PdfReadError`.
+    Saída sempre salva sem proteção. Mensagens: "O PDF de entrada está protegido
+    por senha: … Use --password para informá-la." / "A senha informada não abre o
+    PDF de entrada: …".
+  - `cli.py`: `--password` em `text`, `image`, `combine` e `batch` (uma senha por
+    execução; por documento no CSV fica fora de escopo, como na folha).
+  - `pyproject.toml`: `pikepdf>=9,<11` (caminho de erro + futuro).
+  - Testes: unidade do resolver (52, incl. symlink-escape e sentinela de não-eco),
+    integração do processador (AES-256 literal/env/file, senha faltando/incorreta,
+    owner-pw, corrompido cifrado → InvalidPdfError, output abre sem senha) e CLI
+    (sentinela nunca em stderr/auditoria/`--dry-run`; exit 2; regressão arquivo
+    inexistente ≠ senha). 678 testes; cov 98.69%; ruff/format/mypy/bandit/pip-audit
+    limpos. Registrada D15; quadro de status atualizado.

@@ -275,3 +275,156 @@ def test_cli_does_not_warn_about_root_for_normal_user(make_pdf, tmp_path, monkey
         main(["text", "--input", str(input_pdf.name), "--output", "output.pdf", "--text", "X"])
 
     assert not any("root" in record.message for record in caplog.records)
+
+
+# ─── T12: PDFs protegidos por senha ──────────────────────────────────────────
+
+
+_TEST_USER_PASSWORD = "s3nh4-f0rte"
+
+
+def _encrypt_pdf(make_pdf, tmp_path, *, user_password=_TEST_USER_PASSWORD):
+    """Cria um PDF de uma página protegido por senha de usuário."""
+    from pypdf import PdfWriter
+
+    source = make_pdf(page_count=1)
+    writer = PdfWriter()
+    writer.append(str(source))
+    writer.encrypt(user_password=user_password)
+    protected = tmp_path / "protegido.pdf"
+    with protected.open("wb") as fh:
+        writer.write(fh)
+    return protected, user_password
+
+
+def _run_protected_text(make_pdf, tmp_path, monkeypatch, capsys, *extra):
+    monkeypatch.chdir(tmp_path)
+    protected, _ = _encrypt_pdf(make_pdf, tmp_path)
+    exit_code = main(
+        [
+            "text",
+            "--input",
+            protected.name,
+            "--output",
+            "output.pdf",
+            "--text",
+            "CARIMBO",
+            "--x",
+            "100",
+            "--y",
+            "100",
+            *extra,
+        ]
+    )
+    return exit_code, capsys.readouterr()
+
+
+def test_cli_text_on_protected_pdf_without_password_exits_2(
+    make_pdf, tmp_path, monkeypatch, capsys
+):
+    exit_code, captured = _run_protected_text(make_pdf, tmp_path, monkeypatch, capsys)
+
+    assert exit_code == EXIT_USAGE_ERROR
+    assert "protegido por senha" in captured.err
+    assert "Use --password" in captured.err
+    assert not (tmp_path / "output.pdf").exists()
+
+
+def test_cli_text_on_protected_pdf_wrong_password_exits_2(make_pdf, tmp_path, monkeypatch, capsys):
+    exit_code, captured = _run_protected_text(
+        make_pdf, tmp_path, monkeypatch, capsys, "--password", "senha-errada"
+    )
+
+    # mensagem própria de senha incorreta, sem ecoar a senha (D15)
+    assert exit_code == EXIT_USAGE_ERROR
+    assert "não abre o PDF" in captured.err
+    assert "senha-errada" not in captured.err
+    assert not (tmp_path / "output.pdf").exists()
+
+
+def test_cli_password_never_appears_in_output(make_pdf, tmp_path, monkeypatch, capsys):
+    sentinel = "SENHA-JAMAIS-ECHOADA-9911"
+    _, captured = _run_protected_text(
+        make_pdf, tmp_path, monkeypatch, capsys, "--password", sentinel
+    )
+
+    assert sentinel not in captured.err
+    assert sentinel not in captured.out
+
+
+def test_cli_text_on_protected_pdf_with_password_succeeds(make_pdf, tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    protected, password = _encrypt_pdf(make_pdf, tmp_path)
+
+    exit_code = main(
+        [
+            "text",
+            "--input",
+            protected.name,
+            "--output",
+            "output.pdf",
+            "--text",
+            "CARIMBO",
+            "--x",
+            "100",
+            "--y",
+            "100",
+            "--password",
+            password,
+        ]
+    )
+
+    assert exit_code == EXIT_SUCCESS
+    reader = PdfReader(str(tmp_path / "output.pdf"))
+    assert not reader.is_encrypted  # saída re-salva sem criptografia
+    assert "CARIMBO" in reader.pages[0].extract_text()
+
+
+def test_cli_password_env_scheme_resolves_without_leaking(make_pdf, tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    protected, password = _encrypt_pdf(make_pdf, tmp_path)
+    monkeypatch.setenv("PDFSTAMP_TEST_PW", password)
+
+    exit_code = main(
+        [
+            "text",
+            "--input",
+            protected.name,
+            "--output",
+            "output.pdf",
+            "--text",
+            "CARIMBO",
+            "--x",
+            "100",
+            "--y",
+            "100",
+            "--password",
+            "env:PDFSTAMP_TEST_PW",
+        ]
+    )
+
+    assert exit_code == EXIT_SUCCESS
+    captured = capsys.readouterr()
+    assert password not in captured.out
+    assert password not in captured.err
+    assert PdfReader(str(tmp_path / "output.pdf")).pages[0].extract_text()
+
+
+def test_cli_text_on_missing_file_is_execution_error_not_password(make_pdf, tmp_path, capsys):
+    # regressão obrigatória (D15): arquivo inexistente ≠ "protegido por senha"
+    exit_code = main(
+        [
+            "text",
+            "--input",
+            "nao-existe.pdf",
+            "--output",
+            "output.pdf",
+            "--text",
+            "X",
+            "--password",
+            "qualquer",
+        ]
+    )
+
+    assert exit_code == EXIT_EXECUTION_ERROR
+    assert "protegido por senha" not in capsys.readouterr().err

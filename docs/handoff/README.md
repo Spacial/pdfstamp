@@ -39,7 +39,7 @@ decisão de manter `PageSelectionError(UsageError)` documentada lá).
 | [T09](tasks/T09-correcoes-revisao.md) | Correções da revisão crítica (R01–R16) | T08 | concluída | `git log --grep '\[T09\]'` |
 | [T10](tasks/T10-segunda-revisao.md) | Correções da 2ª rodada de revisão (N1–N7) | T09 | concluída | `git log --grep '\[T10\]'` |
 | [T11](tasks/T11-terceira-revisao.md) | Correções da 3ª rodada de revisão (M1–M3) | T10 | concluída | `git log --grep '\[T11\]'` |
-| [T12](tasks/T12-pdfs-protegidos.md) | PDFs protegidos por senha (`--password`) | — | pendente | — |
+| [T12](tasks/T12-pdfs-protegidos.md) | PDFs protegidos por senha (`--password`) | T01 | concluída | `git log --grep '\[T12\]'` |
 
 > Ao mudar um estado, edite **esta tabela** e a seção "Log" da ficha da tarefa no
 > mesmo commit. Para achar o commit de uma tarefa: `git log --grep '\[T0X\]'`.
