@@ -5,7 +5,7 @@ import unicodedata
 
 import pytest
 
-from pdfstamp.errors import PathTraversalError
+from pdfstamp.errors import PathTraversalError, UsageError
 from pdfstamp.security import (
     DIRECTORY_PERMISSIONS,
     FILE_PERMISSIONS,
@@ -201,7 +201,7 @@ def test_ensure_private_directory_rejects_path_that_is_a_file(tmp_path):
     target = tmp_path / "arquivo"
     target.touch()
 
-    with pytest.raises(NotADirectoryError, match="arquivo"):
+    with pytest.raises(UsageError, match="arquivo"):
         ensure_private_directory(target)
 
 

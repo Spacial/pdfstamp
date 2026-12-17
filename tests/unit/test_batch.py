@@ -651,7 +651,9 @@ def test_run_batch_rolls_back_published_copies_when_manifest_fails(make_pdf, tmp
 def test_run_batch_reports_output_dir_that_is_a_file(make_pdf, tmp_path):
     (tmp_path / "saida").write_text("arquivo", encoding="utf-8")
 
-    with pytest.raises(ExecutionError, match="diretório de saída: saida"):
+    # o caminho do usuário apontar para um arquivo é erro de uso (exit 2),
+    # não falha de execução
+    with pytest.raises(UsageError, match="Não é um diretório: saida"):
         run_batch(_job(make_pdf, tmp_path), _environment())
 
 

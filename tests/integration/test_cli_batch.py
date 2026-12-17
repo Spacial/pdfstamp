@@ -213,9 +213,10 @@ def test_batch_reports_output_dir_that_is_a_file_without_absolute_path(batch_wor
 
     exit_code = _run_batch()
 
-    assert exit_code == EXIT_EXECUTION_ERROR
+    # caminho que aponta para um arquivo é erro de uso, não de execução
+    assert exit_code == EXIT_USAGE_ERROR
     err = capsys.readouterr().err
-    assert "diretório de saída: saida" in err
+    assert "Não é um diretório: saida" in err
     assert str(batch_workspace) not in err
 
 

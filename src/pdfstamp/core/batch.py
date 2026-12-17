@@ -257,6 +257,9 @@ def load_recipients(path: Path, delimiter: Delimiter = "auto") -> RecipientTable
         raise UsageError(
             f"CSV {path.name} excede o tamanho máximo de {MAX_RECIPIENTS_FILE_SIZE_BYTES} bytes."
         )
+    # UnicodeDecodeError é subclasse de ValueError, não de OSError: a ordem
+    # dos blocos é o que diferencia "CSV não é UTF-8" (uso) de "falhou a
+    # leitura" (execução)
     try:
         text = path.read_text(encoding="utf-8")
     except UnicodeDecodeError as exc:
@@ -534,6 +537,8 @@ def _ensure_outputs_are_not_directories(outputs: Sequence[Path]) -> None:
 
 
 def _prepare_output_dir(output_dir: Path) -> list[Path]:
+    # ensure_private_directory levanta UsageError (caminho que não é diretório)
+    # e PathTraversalError: deixe-os passar, só OSError é falha de execução aqui
     try:
         return ensure_private_directory(output_dir)
     except OSError as exc:

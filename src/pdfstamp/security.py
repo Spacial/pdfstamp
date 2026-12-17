@@ -16,7 +16,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import BinaryIO
 
-from pdfstamp.errors import PathTraversalError
+from pdfstamp.errors import PathTraversalError, UsageError
 
 logger = logging.getLogger(__name__)
 
@@ -111,7 +111,11 @@ def ensure_private_directory(path: str | os.PathLike[str]) -> list[Path]:
         missing.append(current)
         current = current.parent
     if not current.is_dir():
-        raise NotADirectoryError(f"Não é um diretório: {current.name}")
+        # erro de uso (caminho do usuário aponta para um arquivo), não falha
+        # de I/O: a builtin NotADirectoryError é OSError e seria tratada como
+        # "operou falhou", além de cair no fallback "erro inesperado" do CLI
+        # (princípio da hierarquia de errors.py: exceções locais ≠ builtins)
+        raise UsageError(f"Não é um diretório: {current.name}")
     created = list(reversed(missing))
     for component in created:
         component.mkdir(mode=DIRECTORY_PERMISSIONS)

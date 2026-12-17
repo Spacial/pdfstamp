@@ -42,6 +42,7 @@ from pdfstamp.core.page_selection import parse_page_selection
 from pdfstamp.core.presets import CLASSIFICATION_CHOICES, Classification
 from pdfstamp.core.templating import parse_variable_pairs
 from pdfstamp.errors import (
+    EXIT_EXECUTION_ERROR,
     EXIT_INTERRUPTED,
     EXIT_SUCCESS,
     ExecutionError,
@@ -481,7 +482,17 @@ def _run_combine_command(args: argparse.Namespace) -> None:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    configure_logging(args.log_level, args.log_file)
+    # configure_logging abre o --log-file: uma falha aqui aconteceria antes do
+    # try abaixo e mostraria um traceback cru em vez de "Erro: ..." (regra de
+    # CLAUDE.md: nenhum traceback em operação normal)
+    try:
+        configure_logging(args.log_level, args.log_file)
+    except OSError as exc:
+        print(
+            f"Erro: não foi possível usar o arquivo de log {args.log_file}: {exc}",
+            file=sys.stderr,
+        )
+        return EXIT_EXECUTION_ERROR
     warn_if_running_as_root()
 
     try:
