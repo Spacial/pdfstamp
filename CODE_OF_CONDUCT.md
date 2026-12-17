@@ -1,76 +1,75 @@
-# Contributor Covenant Code of Conduct
+# Código de Conduta para Colaboradores
 
-## Our Pledge
+Baseado no Contributor Covenant, versão 1.4.
 
-In the interest of fostering an open and welcoming environment, we as
-contributors and maintainers pledge to making participation in our project and
-our community a harassment-free experience for everyone, regardless of age, body
-size, disability, ethnicity, sex characteristics, gender identity and expression,
-level of experience, education, socio-economic status, nationality, personal
-appearance, race, religion, or sexual identity and orientation.
+## Nosso compromisso
 
-## Our Standards
+No interesse de promover um ambiente aberto e acolhedor, nós, como colaboradores
+e mantenedores, nos comprometemos a tornar a participação neste projeto e em
+nossa comunidade uma experiência livre de assédio para todos, independentemente
+de idade, tamanho corporal, deficiência, etnia, características sexuais,
+identidade e expressão de gênero, nível de experiência, educação, condição
+socioeconômica, nacionalidade, aparência pessoal, raça, religião ou identidade
+e orientação sexual.
 
-Examples of behavior that contributes to creating a positive environment
-include:
+## Nossos padrões
 
-* Using welcoming and inclusive language
-* Being respectful of differing viewpoints and experiences
-* Gracefully accepting constructive criticism
-* Focusing on what is best for the community
-* Showing empathy towards other community members
+Exemplos de comportamento que contribuem para criar um ambiente positivo:
 
-Examples of unacceptable behavior by participants include:
+* Usar linguagem acolhedora e inclusiva
+* Respeitar pontos de vista e experiências diferentes
+* Aceitar criticismo construtivo com graça
+* Focar no que é melhor para a comunidade
+* Mostrar empatia para com outros membros da comunidade
 
-* The use of sexualized language or imagery and unwelcome sexual attention or
- advances
-* Trolling, insulting/derogatory comments, and personal or political attacks
-* Public or private harassment
-* Publishing others' private information, such as a physical or electronic
- address, without explicit permission
-* Other conduct which could reasonably be considered inappropriate in a
- professional setting
+Exemplos de comportamento inaceitável por participantes:
 
-## Our Responsibilities
+* Uso de linguagem ou imagens sexualizadas e atenção ou avanços sexuais
+  indesejados
+* Provocações (trolling), comentários insultuosos ou depreciativos e ataques
+  pessoais ou políticos
+* Assédio público ou privado
+* Publicar informações privadas de terceiros, como endereço físico ou
+  eletrônico, sem permissão explícita
+* Outra conduta que poderia razoavelmente ser considerada inadequada em um
+  ambiente profissional
 
-Project maintainers are responsible for clarifying the standards of acceptable
-behavior and are expected to take appropriate and fair corrective action in
-response to any instances of unacceptable behavior.
+## Nossas responsabilidades
 
-Project maintainers have the right and responsibility to remove, edit, or
-reject comments, commits, code, wiki edits, issues, and other contributions
-that are not aligned to this Code of Conduct, or to ban temporarily or
-permanently any contributor for other behaviors that they deem inappropriate,
-threatening, offensive, or harmful.
+Os mantenedores do projeto são responsáveis por esclarecer os padrões de
+comportamento aceitável e espera-se que tomem medidas corretivas justas e
+apropriadas em resposta a qualquer instância de comportamento inaceitável.
 
-## Scope
+Os mantenedores do projeto têm o direito e a responsabilidade de remover,
+editar ou rejeitar comentários, commits, código, edições de wiki, issues e
+outras contribuições que não estejam alinhadas a este Código de Conduta, e de
+banir temporária ou permanentemente qualquer colaborador por outros
+comportamentos que considerem inadequados, ameaçadores, ofensivos ou prejudiciais.
 
-This Code of Conduct applies both within project spaces and in public spaces
-when an individual is representing the project or its community. Examples of
-representing a project or community include using an official project e-mail
-address, posting via an official social media account, or acting as an appointed
-representative at an online or offline event. Representation of a project may be
-further defined and clarified by project maintainers.
+## Escopo
 
-## Enforcement
+Este Código de Conduta se aplica tanto dentro dos espaços do projeto quanto em
+espaços públicos quando um indivíduo representa o projeto ou sua comunidade.
+Exemplos de representação do projeto ou comunidade incluem usar um endereço de
+e-mail oficial do projeto, postar por uma conta oficial de mídia social, ou
+atuar como representante designado em um evento online ou offline. A
+representação de um projeto pode ser ainda definida e esclarecida pelos
+mantenedores do projeto.
 
-Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported by contacting the project team at opensource@embark-studios.com. All
-complaints will be reviewed and investigated and will result in a response that
-is deemed necessary and appropriate to the circumstances. The project team is
-obligated to maintain confidentiality with regard to the reporter of an incident.
-Further details of specific enforcement policies may be posted separately.
+## Aplicação
 
-Project maintainers who do not follow or enforce the Code of Conduct in good
-faith may face temporary or permanent repercussions as determined by other
-members of the project's leadership.
+Instâncias de comportamento abusivo, assediador, ou de outra forma inaceitável
+podem ser reportadas abrindo uma issue neste repositório descrevendo a
+situação. Todas as queixas serão revisadas e investigadas e resultarão em uma
+resposta considerada necessária e apropriada às circunstâncias. A equipe do
+projeto é obrigada a manter confidencialidade em relação ao relator de um
+incidente. Mais detalhes de políticas específicas de aplicação podem ser
+publicados separadamente.
 
-## Attribution
+Mantenedores do projeto que não seguirem ou aplicarem o Código de Conduta de
+boa fé podem sofrer repercussões temporárias ou permanentes, determinadas por
+outros membros da liderança do projeto.
 
-This Code of Conduct is adapted from the [Contributor Covenant][homepage], version 1.4,
-available at https://www.contributor-covenant.org/version/1/4/code-of-conduct.html
+## Atribuição
 
-[homepage]: https://www.contributor-covenant.org
-
-For answers to common questions about this code of conduct, see
-https://www.contributor-covenant.org/faq
+Este Código de Conduta é adaptado do Contributor Covenant, versão 1.4.

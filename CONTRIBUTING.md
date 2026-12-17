@@ -1,75 +1,116 @@
-# Embark Contributor Guidelines
+# Guia de contribuição
 
-Welcome! This project is created by the team at [Embark Studios](https://embark.games). We're glad you're interested in contributing! We welcome contributions from people of all backgrounds who are interested in making great software with us.
+Bem-vindo! Ficamos contentes que você esteja interessado em contribuir com o
+`pdfstamp`. Aceitamos contribuições de pessoas de todas as origens interessadas
+em criar um bom software.
 
-At Embark, we aspire to empower everyone to create interactive experiences. To do this, we're exploring and pushing the boundaries of new technologies, and sharing our learnings with the open source community.
-
-If you have ideas for collaboration, email us at opensource@embark-studios.com.
-
-We're also hiring full-time engineers to work with us in Stockholm! Check out our current job postings [here](https://www.embark-studios.com/jobs).
+Se você tiver ideias de colaboração, abra uma issue no repositório.
 
 ## Issues
 
-### Feature Requests
+### Novas funcionalidades
 
-If you have ideas or how to improve our projects, you can suggest features by opening a GitHub issue. Make sure to include details about the feature or change, and describe any uses cases it would enable.
+Se você tem ideias ou sugestões de melhoria, abra uma issue no GitHub. Inclua
+detalhes sobre a funcionalidade ou mudança e descreva os casos de uso que ela
+habilitaria.
 
-Feature requests will be tagged as `enhancement` and their status will be updated in the comments of the issue.
+Pedidos de funcionalidade serão marcados com a tag `enhancement` e seu status
+será atualizado nos comentários da issue.
 
 ### Bugs
 
-When reporting a bug or unexpected behaviour in a project, make sure your issue describes steps to reproduce the behaviour, including the platform you were using, what steps you took, and any error messages.
+Ao reportar um bug ou comportamento inesperado, descreva na issue os passos
+para reproduzir o comportamento, incluindo a plataforma utilizada, os passos
+seguidos e as mensagens de erro.
 
-Reproducible bugs will be tagged as `bug` and their status will be updated in the comments of the issue.
+**Segurança:** nunca reporte vulnerabilidades publicamente. Veja a seção
+"Segurança" de [`docs/agents.md`](docs/agents.md).
+
+Bugs reproduzíveis serão marcados com a tag `bug` e seu status será atualizado
+nos comentários da issue.
 
 ### Wontfix
 
-Issues will be closed and tagged as `wontfix` if we decide that we do not wish to implement it, usually due to being misaligned with the project vision or out of scope. We will comment on the issue with more detailed reasoning.
+Issues serão fechadas e marcadas com a tag `wontfix` se decidirmos que não
+desejamos implementá-las, geralmente por estarem desalinhadas com a visão do
+projeto ou fora do escopo. Comentaremos na issue com o raciocínio detalhado.
 
-## Contribution Workflow
+## Fluxo de contribuição
 
-### Open Issues
+### Issues abertas
 
-If you're ready to contribute, start by looking at our open issues tagged as [`help wanted`](../../issues?q=is%3Aopen+is%3Aissue+label%3A"help+wanted") or [`good first issue`](../../issues?q=is%3Aopen+is%3Aissue+label%3A"good+first+issue").
+Se você está pronto para contribuir, comece olhando as issues abertas marcadas
+com [`help wanted`](./issues?q=is%3Aopen+is%3Aissue+label%3A"help+wanted") ou
+[`good first issue`](./issues?q=is%3Aopen+is%3Aissue+label%3A"good+first+issue").
 
-You can comment on the issue to let others know you're interested in working on it or to ask questions.
+Você pode comentar na issue para avisar que pretende trabalhar nela ou para
+fazer perguntas.
 
-### Making Changes
+### Fazendo mudanças
 
-1. Fork the repository.
+1. Faça um fork do repositório.
 
-2. Create a new feature branch.
+2. Crie um novo branch de funcionalidade.
 
-3. Make your changes. Ensure that there are no build errors by running the project with your changes locally.
+3. Faça suas mudanças. Antes de qualquer commit ou PR, rode a suíte completa
+   (todas as ferramentas estão no venv de desenvolvimento):
 
-4. Open a pull request with a name and description of what you did. You can read more about working with pull requests on GitHub [here](https://help.github.com/en/articles/creating-a-pull-request-from-a-fork).
+   ```bash
+   python -m venv .venv && source .venv/bin/activate
+   pip install -e ".[dev]"
 
-5. A maintainer will review your pull request and may ask you to make changes.
+   pytest --cov=pdfstamp --cov-fail-under=85
+   ruff check . && ruff format --check .
+   mypy src
+   bandit -r src -q
+   pip-audit
+   ```
 
-## Code Guidelines
+4. Siga as convenções do repositório: commits atômicos no imperativo com o
+   identificador da tarefa entre colchetes (ex.: `[T14] ...`); nunca use
+   `--force`, `--no-verify` ou `--no-gpg-sign`; nunca commite segredos nem
+   senhas reais em testes.
 
-### Rust
+5. Abra um pull request descrevendo o que você fez. A CI executa Python
+   3.10–3.13 em Linux e macOS a cada push e PR; o PR precisa passar em todas
+   as versões.
 
-You can read about our standards and recommendations for working with Rust [here](https://github.com/EmbarkStudios/rust-ecosystem/blob/main/guidelines.md).
+6. Um mantenedor revisará seu pull request e poderá pedir mudanças.
 
-### Python
+## Diretrizes de código
 
-We recommend following [PEP8 conventions](https://www.python.org/dev/peps/pep-0008/) when working with Python modules.
+Este é um projeto Python. Além da suíte acima:
 
-### JavaScript & TypeScript
+* Siga as convenções PEP 8 (o `ruff format` cuida da formatação).
+* Tipos estáticos em todo código novo (`mypy src` não pode acusar erros).
+* `cli.py` não contém regra de negócio: só parsing, orquestração e exit codes.
+* Funções com no máximo ~3 parâmetros; acima disso, use uma `dataclass`.
+* Erros que chegam ao usuário nunca expõem caminho absoluto, comando shell ou
+  traceback; exceções locais não herdam de builtins.
 
-We use [Prettier](https://prettier.io/) with the default settings to auto-format our JavaScript and TypeScript code.
+O guia completo e obrigatório está em [`docs/agents.md`](docs/agents.md) e o
+protocolo de tarefas em [`docs/handoff/README.md`](docs/handoff/README.md).
 
-## Licensing
+## Licenciagem
 
-This project is licensed under the GNU General Public License v3.0 only (GPL-3.0-only). See [LICENSE](LICENSE).
+Este projeto é licenciado sob a GNU General Public License v3.0 apenas
+(GPL-3.0-only). Veja [LICENSE](LICENSE).
 
-## Contributor Terms
+## Termos do colaborador
 
-Thank you for your interest in Embark Studios’ open source project. By providing a contribution (new or modified code, other input, feedback or suggestions etc.) you agree to these Contributor Terms.
+Obrigado pelo seu interesse neste projeto de código aberto. Ao fornecer uma
+contribuição (código novo ou modificado, outra entrada, feedback ou sugestões
+etc.) você concorda com estes Termos do Colaborador.
 
-You confirm that each of your contributions has been created by you and that you are the copyright owner. You also confirm that you have the right to provide the contribution to us and that you do it under the GPL-3.0-only license.
+Você confirma que cada contribuição sua foi criada por você e que você é o
+detentor dos direitos autorais. Também confirma que tem o direito de fornecer a
+contribuição e que o faz sob a licença GPL-3.0-only.
 
-If you want to contribute something that is not your original creation, you may submit it to Embark Studios separately from any contribution, including details of its source and of any license or other restriction (such as related patents, trademarks,  agreements etc.)
+Se você quiser contribuir com algo que não é criação sua, envie isso
+separadamente, incluindo detalhes da sua origem e de qualquer licença ou outra
+restrição (como patentes, marcas ou acordos relacionados).
 
-Please also note that our projects are released with a [Contributor Code of Conduct](CODE_OF_CONDUCT.md) to ensure that they are welcoming places for everyone to contribute. By participating in any Embark Studios open source project, you agree to keep to the Contributor Code of Conduct.
+Note também que este projeto é publicado com um
+[Código de Conduta para Colaboradores](CODE_OF_CONDUCT.md) para garantir que
+seja um lugar acolhedor para todos contribuírem. Ao participar deste projeto,
+você concorda em seguir o Código de Conduta.
