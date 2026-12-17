@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pikepdf
 from pypdf import PageObject, PdfReader, PdfWriter, Transformation
-from pypdf.errors import PdfReadError
+from pypdf.errors import DependencyError, PdfReadError
 
 from pdfstamp.core.geometry import OverlayTarget, Placement, resolve_positions, rotated_bounds
 from pdfstamp.core.image_stamp import (
@@ -46,6 +46,7 @@ from pdfstamp.errors import (
     ExecutionError,
     InvalidPdfError,
     PasswordRequiredError,
+    RequiresDependencyError,
     UsageError,
 )
 from pdfstamp.security import write_private_file_atomically
@@ -69,7 +70,26 @@ class StampOptions:
     variables: Mapping[str, str] = field(default_factory=dict)
     password: str | None = None
     """Senha do PDF de entrada (T12). None = sem senha: um PDF protegido é
-    rejeitado com PasswordRequiredError. A saída nunca é recriptografada."""
+    rejeitado com PasswordRequiredError."""
+
+    protect: bool = False
+    """Protege o PDF de SAÍDA (T13) com as senhas abaixo via pypdf."""
+
+    user_password: str | None = None
+    """Senha de abertura do documento gerado (T13). Obrigatória quando
+    `protect` é True; vem do gerador de senhas, nunca de log."""
+
+    owner_password: str | None = None
+    """Senha de dono do documento gerado (T13). None faz o pypdf derivar uma
+    do user_password — o pipeline T13 sempre preenche as duas."""
+
+
+# T13: única suportada hoje — AES-256 (PDF 2.0, R=6)
+_ENCRYPTION_ALGORITHM = "AES-256"
+_AES_DEPENDENCY_MESSAGE = (
+    "A criptografia AES-256 exige o pacote 'cryptography'. "
+    "Instale-o (pip install cryptography) ou rode sem --protect."
+)
 
 
 def stamp_text(
@@ -171,7 +191,7 @@ def stamp_multi(
             writer, render_metadata(effective_options.metadata, effective_options.variables)
         )
 
-    _write_pdf(writer, output_path)
+    _write_pdf(writer, output_path, effective_options)
     return total_page_applications
 
 
@@ -366,7 +386,32 @@ def _decrypt_pdf_bytes(data: bytes, name: str, password: str | None) -> bytes:
         return buffer.getvalue()
 
 
-def _write_pdf(writer: PdfWriter, output_path: Path) -> None:
+def _write_pdf(writer: PdfWriter, output_path: Path, options: StampOptions) -> None:
+    """Grava `writer` em `output_path`, aplicando a proteção T13 quando pedida.
+
+    Com `options.protect`, o documento é serializado, reaberto por um writer
+    novo e cifrado (AES-256) com as senhas geradas antes da gravação
+    atômica. O pypdf não relê o AES que ele mesmo escreve, então a
+    verificação de que as senhas abrem o documento fica a cargo do pikepdf,
+    quando instalado. Senhas jamais aparecem em logs.
+    """
+    if options.protect:
+        if options.user_password is None:
+            raise ExecutionError("proteção de saída pedida sem senha de usuário (bug interno)")
+        buffer = io.BytesIO()
+        writer.write(buffer)
+        buffer.seek(0)
+        protected = PdfWriter()
+        protected.append(buffer)
+        try:
+            protected.encrypt(
+                user_password=options.user_password,
+                owner_password=options.owner_password or options.user_password,
+                algorithm=_ENCRYPTION_ALGORITHM,
+            )
+        except DependencyError as exc:
+            raise RequiresDependencyError(_AES_DEPENDENCY_MESSAGE) from exc
+        writer = protected
     try:
         write_private_file_atomically(output_path, writer.write)
     except OSError as exc:

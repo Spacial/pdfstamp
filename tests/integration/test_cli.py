@@ -2,7 +2,7 @@ import logging
 import os
 
 import pytest
-from pypdf import PdfReader
+from pypdf import PasswordType, PdfReader
 
 import pdfstamp.cli as cli_module
 from pdfstamp.cli import main
@@ -428,3 +428,286 @@ def test_cli_text_on_missing_file_is_execution_error_not_password(make_pdf, tmp_
 
     assert exit_code == EXIT_EXECUTION_ERROR
     assert "protegido por senha" not in capsys.readouterr().err
+
+
+# ─── T13: saída protegida por senha ──────────────────────────────────────────
+
+
+def _protect_text(make_pdf, tmp_path, monkeypatch, *extra):
+    monkeypatch.chdir(tmp_path)
+    source = make_pdf(page_count=1)
+    exit_code = main(
+        [
+            "text",
+            "--input",
+            source.name,
+            "--output",
+            "output.pdf",
+            "--text",
+            "CARIMBO",
+            "--x",
+            "100",
+            "--y",
+            "100",
+            *extra,
+        ]
+    )
+    return exit_code
+
+
+def test_cli_protect_generates_passwords_and_opens_with_them(
+    make_pdf, tmp_path, monkeypatch, capsys
+):
+    monkeypatch.chdir(tmp_path)
+    source = make_pdf(page_count=1)
+
+    exit_code = main(
+        [
+            "text",
+            "--input",
+            source.name,
+            "--output",
+            "output.pdf",
+            "--text",
+            "CARIMBO",
+            "--x",
+            "100",
+            "--y",
+            "100",
+            "--protect",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert exit_code == EXIT_SUCCESS
+
+    # o relatório traz as duas senhas geradas
+    assert "senha de abertura" in captured.out
+    user = _report_value(captured.out, "user")
+    owner = _report_value(captured.out, "owner")
+    assert user and owner and user != owner
+
+    reader = PdfReader(str(tmp_path / "output.pdf"))
+    assert reader.is_encrypted
+    assert reader.decrypt(user) != 0
+    assert reader.pages[0].extract_text() is not None
+
+
+def _report_value(output: str, kind: str) -> str:
+    """Lê a coluna de senha da tabela impressa no stdout (colunas fixas).
+
+    As colunas são de largura fixa; a de abertura pode vir vazia (senha dada
+    em flag, não sorteada), então é preciso localizar a coluna de admin pela
+    posição, não por ``split()``.
+    """
+    for line in output.splitlines():
+        if line.startswith("  ") and "documento" not in line and line.strip():
+            user = line[50:74].strip()
+            owner = line[74:].strip()
+            if kind == "user":
+                return user
+            return owner if owner not in ("", "-") else ""
+    return ""
+
+
+def test_cli_protect_explicit_passwords_from_env(make_pdf, tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PDFSTAMP_TEST_USER", "senha-de-teste")
+    source = make_pdf(page_count=1)
+
+    exit_code = main(
+        [
+            "text",
+            "--input",
+            source.name,
+            "--output",
+            "output.pdf",
+            "--text",
+            "X",
+            "--x",
+            "100",
+            "--y",
+            "100",
+            "--protect-password",
+            "env:PDFSTAMP_TEST_USER",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert exit_code == EXIT_SUCCESS
+    # D15/D16: o valor nunca aparece no stdout nem no stderr
+    assert "senha-de-teste" not in captured.out
+    assert "senha-de-teste" not in captured.err
+
+    reader = PdfReader(str(tmp_path / "output.pdf"))
+    assert reader.is_encrypted
+    assert reader.decrypt("senha-de-teste") == PasswordType.USER_PASSWORD
+    # D16: a tabela não ecoa a senha da flag; o CSV de entrega é o canal completo
+    assert not _report_value(captured.out, "user")
+    # o dono vem gerado (a flag só deu a de abertura): troca de senha via T12
+    generated_owner = _report_value(captured.out, "owner")
+    assert generated_owner
+    assert reader.decrypt(generated_owner) == PasswordType.OWNER_PASSWORD
+
+
+def test_cli_no_owner_password_leaves_owner_empty(make_pdf, tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    source = make_pdf(page_count=1)
+
+    exit_code = main(
+        [
+            "text",
+            "--input",
+            source.name,
+            "--output",
+            "output.pdf",
+            "--text",
+            "X",
+            "--x",
+            "100",
+            "--y",
+            "100",
+            "--protect",
+            "--no-owner-password",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert exit_code == EXIT_SUCCESS
+
+    user = _report_value(captured.out, "user")
+    owner = _report_value(captured.out, "owner")
+    assert user and not owner
+
+    reader = PdfReader(str(tmp_path / "output.pdf"))
+    assert reader.is_encrypted
+    # sem senha de dono: abrir com a de usuário já dá acesso pleno
+    assert reader.decrypt(user) == PasswordType.OWNER_PASSWORD
+
+
+def test_cli_protect_uses_yaml_config_pools(make_pdf, tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "senhas.yaml").write_text(
+        "passwords:\n"
+        "  user:\n"
+        "    - senha-fixa-um\n"
+        "    - senha-fixa-dois\n"
+        "defaults:\n"
+        "  owner: false\n",
+        encoding="utf-8",
+    )
+    source = make_pdf(page_count=1)
+
+    exit_code = main(
+        [
+            "text",
+            "--input",
+            source.name,
+            "--output",
+            "output.pdf",
+            "--text",
+            "X",
+            "--x",
+            "100",
+            "--y",
+            "100",
+            "--protect",
+            "--password-config",
+            "senhas.yaml",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert exit_code == EXIT_SUCCESS
+    assert "senha-fixa-um" in captured.out
+
+    reader = PdfReader(str(tmp_path / "output.pdf"))
+    assert reader.decrypt("senha-fixa-um") != 0
+
+
+def test_cli_protect_config_pool_is_per_invocation(make_pdf, tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "senhas.yaml").write_text(
+        "passwords:\n  user:\n    - unica-senha-fixa\n", encoding="utf-8"
+    )
+    source = make_pdf(page_count=1)
+
+    exit_code = main(
+        [
+            "text",
+            "--input",
+            source.name,
+            "--output",
+            "output.pdf",
+            "--text",
+            "X",
+            "--x",
+            "100",
+            "--y",
+            "100",
+            "--protect",
+            "--password-config",
+            "senhas.yaml",
+            "--owner-password",
+            "senha-de-dono",
+        ]
+    )
+    assert exit_code == EXIT_SUCCESS
+
+    exit_code = main(
+        [
+            "text",
+            "--input",
+            source.name,
+            "--output",
+            "output2.pdf",
+            "--text",
+            "X",
+            "--x",
+            "100",
+            "--y",
+            "100",
+            "--protect",
+            "--password-config",
+            "senhas.yaml",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert exit_code == EXIT_SUCCESS
+    # o gerador é por execução do comando: cada chamada usa o primeiro item do pool
+    assert "unica-senha-fixa" in captured.out
+    reader = PdfReader(str(tmp_path / "output2.pdf"))
+    assert reader.decrypt("unica-senha-fixa") != PasswordType.NOT_DECRYPTED
+
+
+def test_cli_password_list_file_written(make_pdf, tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    source = make_pdf(page_count=1)
+
+    exit_code = main(
+        [
+            "text",
+            "--input",
+            source.name,
+            "--output",
+            "output.pdf",
+            "--text",
+            "X",
+            "--x",
+            "100",
+            "--y",
+            "100",
+            "--protect",
+            "--password-list",
+            "senhas.csv",
+        ]
+    )
+    assert exit_code == EXIT_SUCCESS
+    # o caminho do arquivo pode aparecer; os valores, só no conteúdo
+    assert "senhas.csv" in capsys.readouterr().out
+
+    csv_text = (tmp_path / "senhas.csv").read_text(encoding="utf-8-sig")
+    lines = [line for line in csv_text.splitlines() if line]
+    assert lines[0].startswith("file,doc_id,user_password,owner_password")
+    user = lines[1].split(",")[2]
+    owner = lines[1].split(",")[3]
+
+    reader = PdfReader(str(tmp_path / "output.pdf"))
+    assert reader.decrypt(user) != 0
+    assert reader.decrypt(owner) != 0

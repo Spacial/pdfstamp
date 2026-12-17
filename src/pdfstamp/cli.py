@@ -9,9 +9,9 @@ from __future__ import annotations
 import argparse
 import logging
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict
 
 import yaml
 
@@ -39,6 +39,15 @@ from pdfstamp.core.models import (
     TextStampSpec,
 )
 from pdfstamp.core.page_selection import parse_page_selection
+from pdfstamp.core.passwords import (
+    PasswordAssignment,
+    PasswordContext,
+    PasswordGenerator,
+    PasswordListRow,
+    load_password_settings,
+    render_password_list,
+    render_password_report,
+)
 from pdfstamp.core.presets import CLASSIFICATION_CHOICES, Classification
 from pdfstamp.core.templating import parse_variable_pairs
 from pdfstamp.errors import (
@@ -46,11 +55,17 @@ from pdfstamp.errors import (
     EXIT_INTERRUPTED,
     EXIT_SUCCESS,
     ExecutionError,
+    PasswordConfigError,
     PdfStampError,
     UsageError,
 )
 from pdfstamp.logging_config import LOG_LEVEL_NAMES, configure_logging
-from pdfstamp.security import resolve_document_password, resolve_safe_path, warn_if_running_as_root
+from pdfstamp.security import (
+    resolve_document_password,
+    resolve_safe_path,
+    warn_if_running_as_root,
+    write_private_text_atomically,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -135,6 +150,92 @@ def _add_password_argument(parser: argparse.ArgumentParser) -> None:
             "Senha do PDF de entrada: literal, file:<caminho> ou env:<VAR>. Nunca aparece em logs."
         ),
     )
+
+
+def _add_protect_arguments(parser: argparse.ArgumentParser) -> None:
+    """Flags de saída protegida (T13): cifragem AES-256 com senhas próprias."""
+    group = parser.add_argument_group("saída protegida")
+    group.add_argument(
+        "--protect",
+        action="store_true",
+        help=(
+            "cifrar o PDF de saída em AES-256 com senha de abertura e, por padrão, também "
+            "de administrador; as senhas geradas são listadas no final"
+        ),
+    )
+    group.add_argument(
+        "--protect-password",
+        default=None,
+        metavar="SENHA",
+        help=(
+            "senha de abertura da saída (implica --protect): literal, file:<caminho> ou "
+            "env:<VAR>; ausente, aleatória por documento"
+        ),
+    )
+    group.add_argument(
+        "--owner-password",
+        default=None,
+        metavar="SENHA",
+        help=(
+            "senha de administrador da saída (implica --protect): literal, file:<caminho> ou "
+            "env:<VAR>; ausente, aleatória"
+        ),
+    )
+    group.add_argument(
+        "--no-owner-password",
+        action="store_true",
+        help="não gerar senha de administrador (só a de abertura protege o arquivo)",
+    )
+    group.add_argument(
+        "--password-config",
+        default=None,
+        metavar="YAML",
+        help=(
+            "listagens/padrões de senhas por posição (chaves `passwords`, `patterns`, "
+            "`defaults`, `columns`); combine com --protect ou --set-variable {password}"
+        ),
+    )
+    group.add_argument(
+        "--password-list",
+        default=None,
+        metavar="CSV",
+        help=(
+            "publicar o relatório de senhas (destinatário, senhas, doc_id) como CSV; sem ele "
+            "as senhas aparecem só no terminal"
+        ),
+    )
+    group.add_argument(
+        "--password-from-csv",
+        default=None,
+        metavar="COLUNAS",
+        help=(
+            "colunas do CSV de destinatários com senhas por posição, ex.: "
+            "'{doc_id} {password}'; combina com --password-config"
+        ),
+    )
+
+
+def _build_protect_options(args: argparse.Namespace) -> tuple[bool, str | None, str | None]:
+    """Converte as flags de proteção em (protect, senha de abertura, senha de dono)."""
+    user = getattr(args, "protect_password", None)
+    owner = getattr(args, "owner_password", None)
+    protect = bool(getattr(args, "protect", False) or user is not None or owner is not None)
+    user_value = resolve_document_password(user) if user is not None else None
+    owner_value = resolve_document_password(owner) if owner is not None else None
+    if getattr(args, "no_owner_password", False):
+        if owner is not None:
+            raise PasswordConfigError("--no-owner-password e --owner-password se excluem")
+        # string vazia = "sem dono", distinguível de None ("gerar uma")
+        owner_value = ""
+    return protect, user_value, owner_value
+
+
+def _load_password_settings(args: argparse.Namespace) -> Mapping[str, Any] | None:
+    raw = getattr(args, "password_config", None)
+    if raw is None:
+        return None
+    path = resolve_safe_path(raw, Path.cwd())
+    return load_password_settings(path)
 
 
 def _add_metadata_argument(parser: argparse.ArgumentParser) -> None:
@@ -241,6 +342,7 @@ def _add_text_subcommand(subparsers: argparse._SubParsersAction[argparse.Argumen
     )
     _add_traceability_arguments(text_parser)
     _add_password_argument(text_parser)
+    _add_protect_arguments(text_parser)
 
 
 def _add_image_subcommand(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -268,6 +370,7 @@ def _add_image_subcommand(subparsers: argparse._SubParsersAction[argparse.Argume
     )
     _add_traceability_arguments(image_parser)
     _add_password_argument(image_parser)
+    _add_protect_arguments(image_parser)
 
 
 def _add_combine_subcommand(
@@ -283,6 +386,7 @@ def _add_combine_subcommand(
     )
     _add_traceability_arguments(combine_parser)
     _add_password_argument(combine_parser)
+    _add_protect_arguments(combine_parser)
 
 
 def _add_batch_subcommand(
@@ -330,6 +434,7 @@ def _add_batch_subcommand(
     _add_variables_argument(batch_parser)
     _add_classification_argument(batch_parser)
     _add_password_argument(batch_parser)
+    _add_protect_arguments(batch_parser)
 
 
 def _parse_color(raw: str) -> tuple[float, float, float]:
@@ -443,14 +548,52 @@ def _build_job(args: argparse.Namespace, stamps: Sequence[ResolvedStamp]) -> Sta
         trace=args.trace,
         classification=_parse_classification(args.classification),
         password=_build_password(args),
+        **_job_protect_fields(args),
     )
+
+
+def _job_protect_fields(args: argparse.Namespace) -> ProtectFields:
+    """Campos de proteção (T13) para StampJob; valores nunca vão para o log."""
+    protect, user_value, owner_value = _build_protect_options(args)
+    settings = _load_password_settings(args)
+    # construir o gerador valida o YAML mesmo sem --protect (erro cedo, exit 2)
+    generator = PasswordGenerator(settings)
+    report: PasswordAssignment | None = None
+    assignment: PasswordAssignment | None = None
+    if protect:
+        context = PasswordContext(seq=1, doc=Path(args.output).name)
+        include_owner = not args.no_owner_password
+        assignment = generator.assign(
+            context,
+            user=user_value,
+            # None = o gerador decide; "" (--no-owner-password) vence o gerador
+            owner=owner_value,
+            include_owner=include_owner,
+        )
+        if not include_owner:
+            # "--no-owner-password" vale também para a senha de dono do pool YAML
+            assignment = PasswordAssignment(user=assignment.user, owner="")
+        # o job sempre cifra com as senhas reais; o relatório no stdout omite
+        # as vindas de flags — só o que o gerador sorteou é mostrado (D15/D16)
+        report = assignment
+        if user_value is not None or owner_value:
+            report = PasswordAssignment(
+                user="" if user_value is not None else report.user,
+                owner="" if owner_value else report.owner,
+            )
+    return {
+        "protect": protect,
+        "user_password": assignment.user if assignment else "",
+        "owner_password": assignment.owner if assignment else "",
+        "password_report": report,
+    }
 
 
 def _parse_classification(raw: str | None) -> Classification | None:
     return Classification(raw) if raw is not None else None
 
 
-def _execute_job(job: StampJob) -> None:
+def _execute_job(args: argparse.Namespace, job: StampJob) -> None:
     result = run_job(job)
     logger.info(
         "Concluído: %d aplicação(ões) de %d estampa(s) em %s (doc_id=%s)",
@@ -459,7 +602,79 @@ def _execute_job(job: StampJob) -> None:
         result.output_path,
         result.doc_id,
     )
+    _report_protected_output(args, result)
     _print_to_console(str(result.output_path))
+
+
+class ProtectFields(TypedDict):
+    """Campos de proteção passados por ``**`` para ``StampJob``."""
+
+    protect: bool
+    user_password: str
+    owner_password: str
+    password_report: PasswordAssignment | None
+
+
+class BatchProtectFields(TypedDict):
+    """Campos de proteção passados por ``**`` para ``BatchJob``."""
+
+    protect: bool
+    password_settings: Mapping[str, Any] | None
+    password_columns: Mapping[str, str]
+    include_owner: bool
+
+
+def _password_rows(results: Sequence[JobResult]) -> list[PasswordListRow]:
+    """Linhas de entrega (tabela/CSV) a partir de resultados protegidos."""
+    return [
+        PasswordListRow(
+            doc_id=result.doc_id or "",
+            output_name=result.output_path.name,
+            user_password=result.password_report.user,
+            owner_password=result.password_report.owner,
+        )
+        for result in results
+        if result.protected and result.password_report
+    ]
+
+
+def _single_password_rows(args: argparse.Namespace, result: JobResult) -> list[PasswordListRow]:
+    """Linhas de entrega de um job único, incluindo senhas dadas em flags.
+
+    A tabela no stdout só mostra o que o gerador sorteou (``password_report``
+    já vem mascarado); o CSV é o canal completo e usa as senhas reais do job,
+    inclusive as fornecidas por ``--protect-password``/``--owner-password``.
+    """
+    rows = _password_rows([result])
+    if rows and args.password_list:
+        _, user_value, owner_value = _build_protect_options(args)
+        rows = [
+            PasswordListRow(
+                doc_id=result.doc_id or "",
+                output_name=result.output_path.name,
+                user_password=user_value if user_value is not None else rows[0].user_password,
+                owner_password=owner_value if owner_value else rows[0].owner_password,
+            )
+        ]
+    return rows
+
+
+def _report_protected_output(args: argparse.Namespace, result: JobResult) -> None:
+    """Entrega as senhas novas: tabela no terminal e, se pedida, lista CSV.
+
+    O log fica só com o booleano `protegido` (D16): os valores nunca vão para
+    log, auditoria nem manifesto.
+    """
+    if not (result.protected and result.password_report):
+        return
+    _print_to_console(render_password_report(_password_rows([result])))
+    if args.password_list:
+        rows = _single_password_rows(args, result)
+        path = resolve_safe_path(args.password_list, Path.cwd())
+        write_private_text_atomically(path, render_password_list(rows))
+        # o caminho do arquivo pode aparecer no log; os valores, só no conteúdo
+        logger.info("Lista de senhas gravada em %s", path)
+        _print_to_console(f"Lista de senhas gravada em {path}")
 
 
 def _load_config_stamps(raw_config_path: str, base_dir: Path) -> list[ResolvedStamp]:
@@ -476,6 +691,11 @@ def _build_batch_job(args: argparse.Namespace) -> BatchJob:
     log_paths = [args.log_file] if args.log_file is not None else []
     output_dir = resolve_safe_path(args.output_dir, base_dir)
     manifest_path = resolve_safe_path(args.manifest, base_dir) if args.manifest else None
+    protected = {recipients_path, config_path, *log_paths}
+    password_list_path = None
+    if args.password_list:
+        password_list_path = resolve_safe_path(args.password_list, base_dir)
+        protected.add(password_list_path)
     return BatchJob(
         input_path=_resolve_named_path(args.input, base_dir, "Arquivo de entrada"),
         recipients=load_recipients(recipients_path, delimiter),
@@ -487,8 +707,30 @@ def _build_batch_job(args: argparse.Namespace) -> BatchJob:
         variables=parse_variable_pairs(args.var),
         classification=_parse_classification(args.classification),
         password=_build_password(args),
-        protected_paths=frozenset({recipients_path, config_path, *log_paths}),
+        **_batch_protect_fields(args),
+        password_list_path=password_list_path,
+        protected_paths=frozenset(protected),
     )
+
+
+def _batch_protect_fields(args: argparse.Namespace) -> BatchProtectFields:
+    """Campos de proteção (T13) para BatchJob."""
+    protect, _, _ = _build_protect_options(args)
+    columns: Mapping[str, str] = {}
+    if args.password_from_csv:
+        columns = {
+            key.strip(): value.strip()
+            for key, value in (
+                pair.split("=", 1) if "=" in pair else (pair, pair)
+                for pair in args.password_from_csv
+            )
+        }
+    return {
+        "protect": protect,
+        "password_settings": _load_password_settings(args),
+        "password_columns": columns,
+        "include_owner": not getattr(args, "no_owner_password", False),
+    }
 
 
 def _print_output_path(result: JobResult) -> None:
@@ -498,23 +740,43 @@ def _print_output_path(result: JobResult) -> None:
 def _run_batch_command(args: argparse.Namespace) -> None:
     job = _build_batch_job(args)
     results = run_batch(job, on_copy=_print_output_path)
+    _report_batch_passwords(job, results)
     logger.info(
         "Lote concluído: %d cópia(s); manifesto em %s", len(results), job.effective_manifest_path
     )
 
 
+def _report_batch_passwords(job: BatchJob, results: Sequence[JobResult]) -> None:
+    """Imprime a tabela de senhas do lote; o CSV já foi gravado na publicação."""
+    rows = [
+        PasswordListRow(
+            doc_id=result.doc_id or "",
+            output_name=result.output_path.name,
+            user_password=result.password_report.user,
+            owner_password=result.password_report.owner,
+        )
+        for result in results
+        if result.protected and result.password_report
+    ]
+    if rows:
+        _print_to_console(render_password_report(rows))
+    if job.password_list_path is not None and rows:
+        # vai para o stdout (nao para o log): e o canal de entrega das senhas
+        _print_to_console(f"Lista de senhas gravada em {job.password_list_path}")
+
+
 def _run_text_command(args: argparse.Namespace) -> None:
     stamp = ResolvedTextStamp(spec=_build_text_spec(args))
-    _execute_job(_build_job(args, [stamp]))
+    _execute_job(args, _build_job(args, [stamp]))
 
 
 def _run_image_command(args: argparse.Namespace) -> None:
     stamp = ResolvedImageStamp(spec=_build_image_spec(args), image_path=_resolve_image_path(args))
-    _execute_job(_build_job(args, [stamp]))
+    _execute_job(args, _build_job(args, [stamp]))
 
 
 def _run_combine_command(args: argparse.Namespace) -> None:
-    _execute_job(_build_job(args, _load_config_stamps(args.config, Path.cwd())))
+    _execute_job(args, _build_job(args, _load_config_stamps(args.config, Path.cwd())))
 
 
 def main(argv: Sequence[str] | None = None) -> int:

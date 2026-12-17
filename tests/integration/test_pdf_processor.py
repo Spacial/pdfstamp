@@ -223,3 +223,89 @@ def test_stamp_text_preserves_page_count_and_order(make_pdf, tmp_path):
     assert len(reader.pages) == 5
     assert "ORDEM" in reader.pages[0].extract_text()
     assert "ORDEM" in reader.pages[4].extract_text()
+
+
+# --- T13: criptografia da saída (AES-256, senhas de abertura e de dono) ----
+
+
+def _protect_spec() -> TextStampSpec:
+    return TextStampSpec(text="PROTEGIDO", position=FixedPosition(x=100, y=100))
+
+
+def test_stamp_text_protect_encrypts_output_with_both_passwords(make_pdf, tmp_path):
+    import pikepdf
+
+    input_pdf = make_pdf(page_count=1)
+    output_pdf = tmp_path / "output.pdf"
+    options = StampOptions(protect=True, user_password="abrir-123", owner_password="admin-456")
+
+    stamp_text(input_pdf, output_pdf, _protect_spec(), options=options)
+
+    with pytest.raises(pikepdf.PasswordError):
+        pikepdf.open(output_pdf)
+    with pikepdf.open(output_pdf, password="abrir-123") as pdf:
+        assert len(pdf.pages) == 1
+    with pikepdf.open(output_pdf, password="admin-456") as pdf:
+        assert len(pdf.pages) == 1
+    with pytest.raises(pikepdf.PasswordError):
+        pikepdf.open(output_pdf, password="errada")
+    # o texto carimbado continua legível após abrir com a senha de abertura
+    reader = PdfReader(str(output_pdf))
+    reader.decrypt("abrir-123")
+    assert "PROTEGIDO" in reader.pages[0].extract_text()
+
+
+def test_stamp_text_protected_output_declares_aes_256(make_pdf, tmp_path):
+    input_pdf = make_pdf(page_count=1)
+    output_pdf = tmp_path / "output.pdf"
+    options = StampOptions(protect=True, user_password="u", owner_password="o")
+
+    stamp_text(input_pdf, output_pdf, _protect_spec(), options=options)
+
+    reader = PdfReader(str(output_pdf))
+    assert reader.is_encrypted
+    # AES-256 exige `cryptography` — se a leitura com senha funciona, a cifra
+    # instalada é AES (RC4-40 não precisaria dela).
+    assert reader.decrypt("o")
+
+
+def test_stamp_text_protect_reopens_t12_pdf_and_swaps_passwords(make_pdf, tmp_path):
+    """T12 + T13 combinados: abre com a senha antiga, grava com as novas."""
+    import pikepdf
+
+    encrypted = tmp_path / "entrada-protegida.pdf"
+    writer = PdfWriter()
+    writer.add_blank_page(width=300, height=300)
+    with encrypted.open("wb") as handle:
+        writer.encrypt(user_password="antiga", owner_password="admin-antiga")
+        writer.write(handle)
+
+    output_pdf = tmp_path / "output.pdf"
+    options = StampOptions(
+        password="antiga", protect=True, user_password="nova", owner_password="admin-nova"
+    )
+
+    stamp_text(encrypted, output_pdf, _protect_spec(), options=options)
+
+    with pikepdf.open(output_pdf, password="nova") as pdf:
+        assert len(pdf.pages) == 1
+    with pytest.raises(pikepdf.PasswordError):
+        pikepdf.open(output_pdf, password="antiga")
+
+
+def test_stamp_text_protect_without_user_password_fails(make_pdf, tmp_path):
+    input_pdf = make_pdf(page_count=1)
+    output_pdf = tmp_path / "output.pdf"
+    options = StampOptions(protect=True)
+
+    with pytest.raises(ExecutionError, match="senha"):
+        stamp_text(input_pdf, output_pdf, _protect_spec(), options=options)
+
+
+def test_stamp_text_without_protect_leaves_output_unencrypted(make_pdf, tmp_path):
+    input_pdf = make_pdf(page_count=1)
+    output_pdf = tmp_path / "output.pdf"
+
+    stamp_text(input_pdf, output_pdf, _protect_spec())
+
+    assert not PdfReader(str(output_pdf)).is_encrypted

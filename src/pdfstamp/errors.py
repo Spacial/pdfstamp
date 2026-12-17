@@ -59,5 +59,21 @@ class PasswordRequiredError(UsageError):
     """
 
 
+class PasswordConfigError(UsageError):
+    """A configuração de senhas de saída está malformada (T13, D16).
+
+    Abrange YAML inválido, listas vazias/exauridas e padrões rejeitados
+    pelo validador. A mensagem nunca contém senhas.
+    """
+
+
+class RequiresPikepdfError(UsageError):
+    """A opção pedida exige o pikepdf, ausente neste ambiente (T13, D16)."""
+
+
+class RequiresDependencyError(UsageError):
+    """Uma funcionalidade exige um pacote ausente no ambiente (T13, D16)."""
+
+
 class UnsafeSvgError(SecurityError):
     """O arquivo SVG contém construções perigosas (DTD, entidades, referências externas)."""
