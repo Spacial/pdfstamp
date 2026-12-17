@@ -110,8 +110,12 @@ de contrato público sem bug real.
 ### Processo
 - [x] Decidir com o usuário se as mudanças em andamento devem ser commitadas
       — ✅ commitado (`d77c039` + `e94a7eb`).
-- [ ] CLAUDE.md exige: 100% de cobertura em `security.py`, mensagens sem caminho
+- [x] CLAUDE.md exige: 100% de cobertura em `security.py`, mensagens sem caminho
       absoluto, exceções locais ≠ builtins, exit codes 0/1/2/130.
+      ✅ verificado em 2026-12-17: `security.py` 100% (84/84 statements);
+      nenhum raise de builtin em fluxo de negócio (só subclasses de
+      `PdfStampError`); mensagens de erro auditadas sem caminho absoluto;
+      exit codes 0/1/2/130 travados por testes. Ficha 100% fechada.
 
 ## Notas de ambiente
 - Venv em `.venv/` (source .venv/bin/activate). Arquivos usam LF.
