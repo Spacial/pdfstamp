@@ -9,6 +9,7 @@ vazado saiu (ver docs/handoff/DECISIONS.md, D03 e D05).
 from __future__ import annotations
 
 import hashlib
+import logging
 import random
 import re
 import uuid
@@ -20,6 +21,7 @@ from pathlib import Path
 from pdfstamp import __version__
 from pdfstamp.core.metadata import GENERATED_KEY_PREFIX
 from pdfstamp.core.models import ResolvedStamp
+from pdfstamp.core.open_js import embed_open_js_in_file
 from pdfstamp.core.passwords import PasswordAssignment
 from pdfstamp.core.pdf_processor import StampOptions, stamp_multi
 from pdfstamp.core.presets import Classification, classification_metadata, classification_stamp
@@ -32,6 +34,8 @@ from pdfstamp.core.templating import (
 )
 from pdfstamp.errors import ExecutionError, UsageError
 from pdfstamp.security import refers_to_same_file
+
+logger = logging.getLogger(__name__)
 
 TRACE_DOC_ID_KEY = f"{GENERATED_KEY_PREFIX}DocID"
 TRACE_CREATED_AT_KEY = f"{GENERATED_KEY_PREFIX}CreatedAt"
@@ -79,6 +83,9 @@ class StampJob:
     user_password: str | None = None  # senha de abertura resolvida na camada CLI (T13)
     owner_password: str | None = None  # senha de dono resolvida na camada CLI (T13)
     password_report: PasswordAssignment | None = None  # senhas sorteadas para esta cópia (T13)
+    # Beacon de abertura (T14): domínio com o token {doc_id} já validado.
+    open_js_domain: str | None = None
+    open_js_abort_on_failure: bool = False
 
     def __post_init__(self) -> None:
         if refers_to_same_file(self.input_path, self.output_path):
@@ -103,6 +110,8 @@ class JobResult:
     source_sha256: str | None
     protected: bool = False  # a saída foi cifrada (T13; auditoria guarda só o booleano)
     password_report: PasswordAssignment | None = None  # valores entregues ao operador
+    # T14: domínio expandido do beacon embutido; None = sem beacon nesta cópia
+    open_js_domain: str | None = None
 
 
 def run_job(job: StampJob, environment: JobEnvironment | None = None) -> JobResult:
@@ -142,6 +151,7 @@ def run_job(job: StampJob, environment: JobEnvironment | None = None) -> JobResu
         owner_password=owner_password or None,
     )
     stamped_count = stamp_multi(job.input_path, job.output_path, stamps, options)
+    open_js_domain = _embed_open_js(job, env, doc_id)
     return JobResult(
         output_path=job.output_path,
         doc_id=doc_id,
@@ -150,7 +160,27 @@ def run_job(job: StampJob, environment: JobEnvironment | None = None) -> JobResu
         source_sha256=source_sha256,
         protected=protect,
         password_report=report,
+        open_js_domain=open_js_domain,
     )
+
+
+def _embed_open_js(job: StampJob, env: JobEnvironment, doc_id: str) -> str | None:
+    """Injeta o beacon de abertura (T14) no arquivo já escrito.
+
+    ``open_js_abort_on_failure``: propagar falha (exit 1; no lote isso
+    derruba o lote inteiro — o staging impede publicar o resto). Sem ela,
+    a falha só desativa o beacon naquela cópia, que fica registrada no
+    resultado como ``open_js_domain=None``.
+    """
+    if job.open_js_domain is None:
+        return None
+    try:
+        return embed_open_js_in_file(job.output_path, job.open_js_domain, doc_id, env.rng)
+    except ExecutionError:
+        if job.open_js_abort_on_failure:
+            raise
+        logger.warning("Beacon de abertura desativado nesta cópia: falha ao embutir JavaScript.")
+        return None
 
 
 def validate_doc_id(raw: str) -> str:

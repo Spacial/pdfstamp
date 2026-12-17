@@ -28,6 +28,8 @@ src/pdfstamp/
   logging_config.py  # configuração única de logging
   security.py        # validação de entrada, caminhos, permissões
   core/              # regra de negócio pura, sem I/O de terminal
+                     # (stamps, metadata, protection, passwords, batch,
+                     #  open_js — baliza JavaScript de abertura, D17)
 tests/
   unit/
   integration/
@@ -64,6 +66,7 @@ Níveis expostos ao usuário: `debug`, `info`, `warning`, `critical` (o `error` 
 - Em cada módulo: `logger = logging.getLogger(__name__)`. Nunca use `print()` para diagnóstico.
 - Use formatação lazy: `logger.info("Processando %s", nome)`, não f-strings.
 - **Nunca** registre segredos, tokens, senhas, cabeçalhos de autorização ou conteúdo sensível, nem em `debug`. Use `security.mask_secret()` quando precisar referenciar um.
+- O domínio do baliza de abertura (`--open-js`, D17) é dado de coleta: nunca vai ao stdout nem ao manifesto (só o booleano `open_js`); aparece apenas em log INFO.
 
 ## Segurança (obrigatório)
 
@@ -73,7 +76,7 @@ Níveis expostos ao usuário: `debug`, `info`, `warning`, `critical` (o `error` 
 4. **Arquivos criados**: permissões restritivas (`0o600` arquivos, `0o700` diretórios). Arquivos temporários só via `tempfile` (`mkstemp`/`TemporaryDirectory`), nunca nomes previsíveis em `/tmp`.
 5. **Segredos**: lidos de variáveis de ambiente ou do keychain do sistema; nunca hardcoded, nunca em argumentos de linha de comando (aparecem no `ps`), nunca commitados. Para entrada interativa, `getpass.getpass()`. A senha de PDF protegido (`--password`, D15) aceita `env:`/`file:` exatamente por isso; o valor nunca aparece em logs, stderr, audit log nem metadados. A saída protegida (`--protect`, D16) criptografa em AES-256; senhas sorteadas aparecem só no relatório do stdout, e a lista completa (`--password-list`) é o único canal de entrega persistente — audit log e manifesto registram apenas o booleano `protected`.
 6. **Privilégios**: o CLI não deve exigir root. Se `os.geteuid() == 0` sem necessidade, emitir `warning`.
-7. **Entrada**: validar tipo, tamanho e formato no limite (argparse + validadores). Rejeitar em vez de "consertar".
+7. **Entrada**: validar tipo, tamanho e formato no limite (argparse + validadores). Rejeitar em vez de "consertar". O domínio do baliza de abertura (`--open-js`, D17) passa por validador estrito que rejeita qualquer caractere capaz de escapar da cadeia literal do PDF; tentativa de injeção é exit 2 sem gravar arquivo. O JS gravado é sempre o do modelo fixo do programa — conteúdo externo nunca vira código.
 8. **Rede** (se houver): TLS verificado (nunca `verify=False`), timeouts explícitos.
 9. **Erros**: mensagens ao usuário sem stack trace nem detalhes internos; stack trace só em `debug`.
 10. **Dependências**: mínimas, com versão fixada em lock; `pip-audit` deve passar.

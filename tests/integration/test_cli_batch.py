@@ -383,3 +383,41 @@ def test_batch_rejects_recipient_outside_font_charset(batch_workspace, capsys):
 
     assert exit_code == EXIT_USAGE_ERROR
     assert "Windows-1252" in capsys.readouterr().err
+
+
+def test_batch_open_js_embeds_a_beacon_per_copy(batch_workspace, capsys):
+    exit_code = _run_batch("--open-js", "doc-{doc_id}.coletor.example.com")
+
+    assert exit_code == EXIT_SUCCESS
+    # o domínio não aparece no stdout; só o caminho dos PDFs
+    assert "coletor.example.com" not in capsys.readouterr().out
+
+    output_dir = batch_workspace / "saida"
+    scripts = {}
+    for name in _pdfs(output_dir):
+        reader = PdfReader(str(output_dir / name))
+        action = reader.trailer["/Root"]["/OpenAction"].get_object()
+        assert action["/S"] == "/JavaScript"
+        script = str(action["/JS"])
+        assert 'app.openDataObject("https://doc-' in script
+        # cada cópia aponta para o próprio subdomínio com o doc_id da linha
+        assert f"doc-{reader.metadata['/PdfStampDocID']}.coletor.example.com" in script
+        scripts[name] = script
+    assert len(set(scripts.values())) == 2
+
+
+def test_batch_open_js_marks_the_manifest_column(batch_workspace):
+    exit_code = _run_batch("--open-js", "coletor.example.com")
+    assert exit_code == EXIT_SUCCESS
+
+    with open(batch_workspace / "saida" / "manifest.csv", newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    assert [row["open_js"] for row in rows] == ["true", "true"]
+
+
+def test_batch_without_open_js_marks_the_manifest_column_false(batch_workspace):
+    assert _run_batch() == 0
+
+    with open(batch_workspace / "saida" / "manifest.csv", newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    assert [row["open_js"] for row in rows] == ["false", "false"]

@@ -371,6 +371,40 @@ pdfstamp batch --csv lista.csv --template tpl.pdf --output-dir saida/ \
 - Senha com menos de 8 caracteres, YAML inválido ou lista esgotada são erros
   de uso (exit 2).
 
+### JavaScript na abertura (`--open-js`)
+
+`--open-js=DOMINIO` grava no PDF finalizado (depois da estampagem e da
+criptografia) uma ação de abertura que roda JavaScript no visualizador e tenta
+abrir uma conexão com o domínio — o efeito observável é a **resolução DNS**
+(o DOM de JS dos visualizadores PDF não tem HTTP/fetch; abrir a conexão já
+resolve o nome). Útil como telemetria de abertura em redes fechadas.
+
+```bash
+# domínio fixo
+pdfstamp text --input doc.pdf --output out.pdf --text "CONFIDENCIAL" \
+  --open-js=coletor.example.com
+
+# um subdomínio por cópia ({doc_id} vira o ID único da cópia)
+pdfstamp batch --csv lista.csv --template tpl.pdf --output-dir saida/ \
+  --open-js=doc-{doc_id}.coletor.example.com
+```
+
+- O domínio é validado com rigor (rótulos DNS, sem espaços/pontuação de URL/
+  escapes); qualquer tentativa de injetar código é rejeitada com exit 2 **sem
+  gravar arquivo**. O `{doc_id}` expandido é revalidado antes de montar o JS.
+- `{doc_id}` aparece exatamente uma vez, como rótulo inteiro ou sufixo
+  (`doc-{doc_id}.exemplo.com`); no `batch` cada cópia resolve um subdomínio
+  próprio.
+- O `--open-js` roda depois do `--protect`: o PDF continua protegido e a ação
+  sobrevive à recriptografia.
+- Em `batch`, falha de injeção em uma cópia não derruba o lote (manifesto
+  registra `open_js=false`); `--open-js-strict` aborta com exit 1 nesses casos.
+- O domínio **nunca** aparece no stdout nem no manifesto (só em log INFO).
+- Rodar JS na abertura depende do visualizador (o Adobe Reader pergunta;
+  muitos bloqueiam JS silenciosamente). É uma funcionalidade de coleta
+  subjetiva a esse comportamento — e por isso também é um vetor a considerar:
+  só use onde a política do documento permitir.
+
 ## Desenvolvimento
 
 ```bash

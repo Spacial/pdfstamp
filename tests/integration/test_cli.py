@@ -711,3 +711,117 @@ def test_cli_password_list_file_written(make_pdf, tmp_path, monkeypatch, capsys)
     reader = PdfReader(str(tmp_path / "output.pdf"))
     assert reader.decrypt(user) != 0
     assert reader.decrypt(owner) != 0
+
+
+def test_cli_open_js_embeds_open_action(make_pdf, tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    source = make_pdf(page_count=1)
+
+    exit_code = main(
+        [
+            "text",
+            "--input",
+            source.name,
+            "--output",
+            "output.pdf",
+            "--text",
+            "X",
+            "--x",
+            "100",
+            "--y",
+            "100",
+            "--open-js",
+            "coletor.example.com",
+        ]
+    )
+    assert exit_code == EXIT_SUCCESS
+    # o domínio é dado de coleção: não vai para o stdout
+    assert "coletor.example.com" not in capsys.readouterr().out
+
+    reader = PdfReader(str(tmp_path / "output.pdf"))
+    action = reader.trailer["/Root"]["/OpenAction"].get_object()
+    assert action["/S"] == "/JavaScript"
+    assert 'app.openDataObject("https://coletor.example.com/")' in action["/JS"]
+
+
+def test_cli_open_js_with_doc_id_subdomain(make_pdf, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    source = make_pdf(page_count=1)
+
+    exit_code = main(
+        [
+            "text",
+            "--input",
+            source.name,
+            "--output",
+            "output.pdf",
+            "--text",
+            "X",
+            "--x",
+            "100",
+            "--y",
+            "100",
+            "--doc-id",
+            "abc123",
+            "--open-js",
+            "doc-{doc_id}.coletor.example.com",
+        ]
+    )
+    assert exit_code == EXIT_SUCCESS
+
+    reader = PdfReader(str(tmp_path / "output.pdf"))
+    action = reader.trailer["/Root"]["/OpenAction"].get_object()
+    assert 'app.openDataObject("https://doc-abc123.coletor.example.com/")' in action["/JS"]
+
+
+def test_cli_open_js_rejects_injection_with_usage_error(make_pdf, tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    source = make_pdf(page_count=1)
+
+    exit_code = main(
+        [
+            "text",
+            "--input",
+            source.name,
+            "--output",
+            "output.pdf",
+            "--text",
+            "X",
+            "--x",
+            "100",
+            "--y",
+            "100",
+            "--open-js",
+            'a.com/");app.alert("pwn',
+        ]
+    )
+    assert exit_code == EXIT_USAGE_ERROR
+    captured = capsys.readouterr()
+    assert "open-js" in captured.err
+    # a mensagem de erro não ecoa o valor recebido
+    assert "app.alert" not in captured.err
+    assert not (tmp_path / "output.pdf").exists()
+
+
+def test_cli_open_js_requires_a_domain(make_pdf, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    source = make_pdf(page_count=1)
+
+    exit_code = main(
+        [
+            "text",
+            "--input",
+            source.name,
+            "--output",
+            "output.pdf",
+            "--text",
+            "X",
+            "--x",
+            "100",
+            "--y",
+            "100",
+            "--open-js",
+            "",
+        ]
+    )
+    assert exit_code == EXIT_USAGE_ERROR
