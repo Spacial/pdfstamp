@@ -1,19 +1,19 @@
-# T01 — Fundação: `StampOptions` e exclusão de `old/`
+# T01 — Foundation: `StampOptions` and removing `old/`
 
-- **Estado**: concluída
-- **Depende de**: —
-- **Decisões**: D01, D11
-- **Funcionalidade**: base para 2, 3, 4
+- **Status**: done
+- **Depends on**: —
+- **Decisions**: D01, D11
+- **Feature**: base for 2, 3, 4
 
-## Objetivo
-Preparar o núcleo para receber variáveis e opções novas sem violar a regra de
-~3 parâmetros, e deixar `ruff check .` verde com `old/` presente.
+## Goal
+Prepare the core to accept new variables and options without violating the
+~3-parameter rule, and get `ruff check .` green while `old/` is still present.
 
-## Contexto
-`ruff check .` falha hoje porque varre `old/pdf_meta_stamp.py` (código legado
-que nem compila). `stamp_multi` tem 5 parâmetros.
+## Context
+`ruff check .` fails today because it scans `old/pdf_meta_stamp.py` (legacy code
+that does not even compile). `stamp_multi` has 5 parameters.
 
-## Contrato (interface)
+## Contract (interface)
 ```python
 # core/pdf_processor.py
 @dataclass(frozen=True)
@@ -24,24 +24,24 @@ class StampOptions:
 
 def stamp_multi(input_path, output_path, stamps, options: StampOptions | None = None) -> int
 ```
-`stamp_text` e `stamp_image` mantêm a assinatura pública atual.
+`stamp_text` and `stamp_image` keep their current public signature.
 
-## Arquivos
-- Alterar: `pyproject.toml` (`[tool.ruff] extend-exclude = ["old"]`), `.gitignore` (`old/`),
+## Files
+- Modify: `pyproject.toml` (`[tool.ruff] extend-exclude = ["old"]`), `.gitignore` (`old/`),
   `src/pdfstamp/core/pdf_processor.py`, `src/pdfstamp/cli.py`,
   `tests/integration/test_pdf_processor_multi.py`.
 
-## Critérios de aceite
-- [x] `ruff check .` passa com `old/` presente.
-- [x] `old/` não aparece em `git status`.
-- [x] `stamp_multi` aceita `StampOptions`; comportamento idêntico ao anterior.
-- [x] Todos os 210 testes pré-existentes continuam passando.
+## Acceptance criteria
+- [x] `ruff check .` passes with `old/` present.
+- [x] `old/` does not show up in `git status`.
+- [x] `stamp_multi` accepts `StampOptions`; behavior identical to before.
+- [x] All 210 pre-existing tests keep passing.
 
-## Testes obrigatórios
+## Required tests
 - `test_pdf_processor_multi.py::test_stamp_multi_applies_metadata_from_options`
 
-## Fora de escopo
-- Usar `variables` (T02).
+## Out of scope
+- Using `variables` (T02).
 
 ## Log
-- 2026-09-24 — Claude Opus 5.5 — StampOptions criado; stamp_text/stamp_image mantêm assinatura; old/ fora do git e do ruff (ruff também formata blocos de código em .md — esperado). 210 testes verdes.
+- 2026-09-24 — Claude Opus 5.5 — StampOptions created; stamp_text/stamp_image keep their signature; old/ excluded from git and ruff (ruff also formats code blocks in .md — expected). 210 tests green.

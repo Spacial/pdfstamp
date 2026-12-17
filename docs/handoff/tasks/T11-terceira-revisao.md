@@ -1,32 +1,32 @@
-# T11 — Correções da terceira rodada de revisão
+# T11 — Fixes from the third review round
 
-- **Estado**: concluída
-- **Depende de**: T10
-- **Decisões**: D10, D13
-- **Funcionalidade**: 1 (lote)
+- **Status**: done
+- **Depends on**: T10
+- **Decisions**: D10, D13
+- **Feature**: 1 (batch)
 
-## Objetivo
-A terceira rodada confirmou N1–N7, R01 e R13 como corrigidos (inclusive
-visualmente, /Rotate 0/90/180/270/-90/450 com CropBox deslocado). Restaram:
+## Goal
+The third round confirmed N1–N7, R01 and R13 as fixed (including visually,
+/Rotate 0/90/180/270/-90/450 with a displaced CropBox). What remained:
 
-## Achados
-- [x] M1 (média, regressão T10) Destino que é um **diretório** com o nome do PDF
-      (`saida/Ana.pdf/notes.txt`) é movido para o backup e apagado no sucesso.
-      → rejeitar no plano (`UsageError`) e só fazer backup de arquivo comum.
-- [x] M2 (baixa) Detecção de delimitador cai para `,` com uma linha inconsistente
-      ou com amostra cortada no meio de uma linha → mensagens enganosas.
-      → descartar linha parcial; escolher pela moda do nº de campos (maioria).
-- [x] M3 (baixa, docs) Docstring de `write_private_file_atomically` promete não
-      seguir symlink, mas o CLI resolve o link antes (comportamento igual ao
-      anterior, 0o600 garantido). → corrigir o texto.
+## Findings
+- [x] M1 (medium, regression of T10) A destination that is a **directory** named after
+      the PDF (`saida/Ana.pdf/notes.txt`) is moved into the backup and deleted on
+      success. → reject it in the plan (`UsageError`) and only back up regular files.
+- [x] M2 (low) Delimiter detection falls back to `,` with one inconsistent line, or with
+      a sample cut in the middle of a line → misleading messages. → discard the partial
+      line; choose by the mode of the field count (majority).
+- [x] M3 (low, docs) The docstring of `write_private_file_atomically` promises not to
+      follow symlinks, but the CLI resolves the link beforehand (behavior identical to
+      the previous one, 0o600 guaranteed). → fix the text.
 
-- [x] M4 (baixa, regressão de M2, achado na 4ª rodada) Vírgulas soltas nos valores
-      venciam o cabeçalho de um CSV com `;`. → exigir que o cabeçalho concorde com a maioria.
+- [x] M4 (low, regression of M2, found in the 4th round) Loose commas in the values beat
+      the header of a `;` CSV. → require the header to agree with the majority.
 
 ## Log
-- 2026-09-24 — Claude Opus 5.5 — M1: `_ensure_outputs_are_not_directories` no plano +
-  backup só de `is_file()`. M2: `_complete_sample_lines` descarta a linha cortada;
-  `_majority_field_count` usa a moda (exige maioria) em vez de consistência total.
-  M3: docstring e complemento do D13 corrigidos. 650 testes; batch/security 100%.
-- 2026-09-24 — Claude Opus 5.5 — 4ª rodada do revisor: M1–M3 confirmados e "nenhum
-  achado de severidade média ou alta no ciclo inteiro"; M4 corrigido com teste. 651 testes.
+- 2026-09-24 — Claude Opus 5.5 — M1: `_ensure_outputs_are_not_directories` in the plan +
+  backup only of `is_file()`. M2: `_complete_sample_lines` discards the cut line;
+  `_majority_field_count` uses the mode (requires a majority) instead of total
+  consistency. M3: docstring and the D13 addendum fixed. 650 tests; batch/security 100%.
+- 2026-09-24 — Claude Opus 5.5 — Reviewer's 4th round: M1–M3 confirmed and "no finding of
+  medium or high severity in the entire cycle"; M4 fixed with a test. 651 tests.

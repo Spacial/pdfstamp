@@ -1,26 +1,26 @@
 # AGENTS.md
 
-Ponto de entrada para **qualquer** agente de IA (Claude, Codex, Gemini, Copilot,
-OpenCode etc.) ou pessoa que vá trabalhar neste repositório.
+Entry point for **any** AI agent (Claude, Codex, Gemini, Copilot,
+OpenCode, etc.) or person working in this repository.
 
-1. Leia [docs/agents.md](docs/agents.md) — regras obrigatórias de arquitetura,
-   segurança, logging, testes e códigos de saída. Elas valem para todos os
-   agentes, não só para o Claude.
-2. Leia [docs/handoff/README.md](docs/handoff/README.md) — protocolo de handoff,
-   quadro de status das tarefas e definição de pronto.
-3. Leia [docs/handoff/DECISIONS.md](docs/handoff/DECISIONS.md) antes de alterar
-   qualquer interface pública ou arquitetura.
-4. Escolha a primeira tarefa `pendente` cujas dependências estejam `concluída`
-   no quadro de status e siga a ficha dela em `docs/handoff/tasks/`.
+1. Read [docs/agents.md](docs/agents.md) — mandatory rules for architecture,
+   security, logging, testing, and exit codes. They apply to every agent,
+   not just Claude.
+2. Read [docs/handoff/README.md](docs/handoff/README.md) — handoff protocol,
+   task status board, and Definition of Done.
+3. Read [docs/handoff/DECISIONS.md](docs/handoff/DECISIONS.md) before changing
+   any public interface or architecture.
+4. Pick the first `pending` task whose dependencies are `completed` in the
+   status board and follow its task sheet in `docs/handoff/tasks/`.
 
-Ambiente:
+Environment:
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
-Verificação completa (tudo deve passar antes de marcar uma tarefa como concluída):
+Full verification (everything must pass before marking a task as completed):
 
 ```bash
 pytest --cov=pdfstamp --cov-fail-under=85

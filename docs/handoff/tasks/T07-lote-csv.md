@@ -1,20 +1,20 @@
-# T07 — Comando `batch` (CSV + manifesto)
+# T07 — `batch` command (CSV + manifest)
 
-- **Estado**: concluída
-- **Depende de**: T03, T06
-- **Decisões**: D03, D05, D10
-- **Funcionalidade**: #1
+- **Status**: done
+- **Depends on**: T03, T06
+- **Decisions**: D03, D05, D10
+- **Feature**: #1
 
-## Objetivo
-Gerar, a partir de um PDF e de uma lista CSV de destinatários, uma cópia
-personalizada e rastreável por destinatário, mais um manifesto que liga cada
-`doc_id` ao destinatário.
+## Goal
+From one PDF and a CSV list of recipients, generate one personalized,
+traceable copy per recipient, plus a manifest linking each `doc_id` to its
+recipient.
 
-## Contexto
-Substitui o fluxo `pdf_meta_stamp.py` → `cria_marca.sh` → `inkscape` → `pdftk`.
-Sem subprocessos; tudo em Python.
+## Context
+Replaces the `pdf_meta_stamp.py` → `cria_marca.sh` → `inkscape` → `pdftk`
+flow. No subprocesses; everything in Python.
 
-## Contrato (interface)
+## Contract (interface)
 ```python
 # core/batch.py
 @dataclass(frozen=True)
@@ -28,32 +28,33 @@ def render_filename(template: str, variables: Mapping[str, str]) -> str
 @dataclass(frozen=True)
 class BatchJob: ...        # input, table, stamps, output_dir, filename, manifest,
                            # metadata, variables, classification
-def plan_batch(job: BatchJob) -> list[PlannedCopy]   # valida tudo, não grava nada
+def plan_batch(job: BatchJob) -> list[PlannedCopy]   # validates everything, writes nothing
 def run_batch(job: BatchJob, environment: JobEnvironment | None = None) -> list[JobResult]
 ```
-CLI: ver D10.
+CLI: see D10.
 
-## Arquivos
-- Criar: `core/batch.py`, `tests/unit/test_batch.py`, `tests/integration/test_cli_batch.py`.
-- Alterar: `cli.py`, `security.py` (se precisar de helper de criação 0o700/0o600 — manter 100%).
+## Files
+- Create: `core/batch.py`, `tests/unit/test_batch.py`, `tests/integration/test_cli_batch.py`.
+- Modify: `cli.py`, `security.py` (if a 0o700/0o600 creation helper is needed — keep it at 100%).
 
-## Critérios de aceite
-- [x] N linhas → N PDFs, cada um com texto e metadados da sua linha.
-- [x] `doc_id` distinto por PDF; manifesto com uma linha por PDF e SHA-256 correto.
-- [x] Delimitador `,` `;` e tab detectados em `auto`; BOM UTF-8 tolerado.
-- [x] Cabeçalho `E-mail` → variável `e_mail`; colisão/reservado → exit 2.
-- [x] Linha com campos a mais/a menos, caractere de controle, campo > 1000,
-      arquivo > 10 MiB, > 10 000 linhas → exit 2, **nenhum** PDF gravado.
-- [x] Variável desconhecida em qualquer template → exit 2, nenhum PDF gravado.
-- [x] Nome de arquivo com `/`, sem `.pdf`, duplicado ou que escape `--output-dir` → exit 2.
-- [x] Valores como `../../etc` no CSV não escapam do diretório (slug).
-- [x] Célula `=HYPERLINK(...)` sai como `'=HYPERLINK(...)` no manifesto.
-- [x] Diretório criado com `0o700`; PDFs e manifesto com `0o600`.
-- [x] stdout lista um caminho por linha; logs só em stderr.
-- [x] `core/batch.py` com 100% de cobertura.
+## Acceptance criteria
+- [x] N rows → N PDFs, each with the text and metadata of its row.
+- [x] Distinct `doc_id` per PDF; manifest with one row per PDF and a correct SHA-256.
+- [x] Delimiters `,` `;` and tab detected in `auto` mode; UTF-8 BOM tolerated.
+- [x] Header `E-mail` → variable `e_mail`; collision/reserved name → exit 2.
+- [x] Rows with extra/missing fields, control characters, fields > 1000 chars,
+      files > 10 MiB, > 10,000 rows → exit 2, **no** PDF written.
+- [x] Unknown variable in any template → exit 2, no PDF written.
+- [x] Filenames containing `/`, missing `.pdf`, duplicates, or anything escaping
+  `--output-dir` → exit 2.
+- [x] Values like `../../etc` in the CSV cannot escape the directory (slug).
+- [x] A `=HYPERLINK(...)` cell is written as `'=HYPERLINK(...)` in the manifest.
+- [x] Directory created with `0o700`; PDFs and manifest with `0o600`.
+- [x] stdout lists one path per line; logs only on stderr.
+- [x] `core/batch.py` at 100% coverage.
 
-## Fora de escopo
-- Paralelismo; `--continue-on-error`.
+## Out of scope
+- Parallelism; `--continue-on-error`.
 
 ## Log
-- 2026-09-24 — Claude Opus 5.5 — core/batch.py (100%): parse/load_recipients, normalize_column_name, detect_delimiter, slugify (sem '.'), render_filename, neutralize_formula, plan_batch (valida tudo sem gravar, inclusive texto vazio por linha), run_batch (manifesto incremental 0o600 via O_NOFOLLOW, callback on_copy). security.py ganhou ensure_private_directory e open_private_text_file (100%). StampJob.row_number expõe {row}. pdf_processor.validate_templates ficou público. Smoke test com o caso do old/ OK. 520 testes; bandit e pip-audit limpos.
+- 2026-09-24 — Claude Opus 5.5 — core/batch.py (100%): parse/load_recipients, normalize_column_name, detect_delimiter, slugify (no '.'), render_filename, neutralize_formula, plan_batch (validates everything without writing, including empty per-row text), run_batch (incremental 0o600 manifest via O_NOFOLLOW, on_copy callback). security.py gained ensure_private_directory and open_private_text_file (100%). StampJob.row_number exposes {row}. pdf_processor.validate_templates made public. Smoke test with the old/ case OK. 520 tests; bandit and pip-audit clean.

@@ -1,124 +1,125 @@
-# Guia obrigatório para agentes
+# Mandatory guide for agents
 
-Guia para **qualquer** agente de IA (Claude, Codex, Gemini, Copilot, OpenCode etc.)
-ou pessoa que vá trabalhar neste repositório. Leia antes de qualquer alteração.
-Este arquivo era o `CLAUDE.md` da raiz; foi movido para `docs/` para centralizar
-a documentação. O ponto de entrada genérico é [`AGENTS.md`](../AGENTS.md) na raiz.
+Guide for **any** AI agent (Claude, Codex, Gemini, Copilot, OpenCode, etc.)
+or person working in this repository. Read it before making any changes.
+This file used to be the root `CLAUDE.md`; it was moved to `docs/` to
+centralize the documentation. The generic entry point is
+[`AGENTS.md`](../AGENTS.md) in the repo root.
 
-## Visão geral
+## Overview
 
-CLI em Python para Linux e macOS. Nome do pacote: `pdfstamp`.
+Python CLI for Linux and macOS. Package name: `pdfstamp`.
 
 - Python **>= 3.11**
-- Plataformas suportadas: **Linux e macOS**. Windows **pode** ser suportado — mas não é prioritário.
-- Ponto de entrada: `pdfstamp` → `pdfstamp.cli:main`
+- Supported platforms: **Linux and macOS**. Windows **may** be supported — but it is not a priority.
+- Entry point: `pdfstamp` → `pdfstamp.cli:main`
 
-## Objetivo
+## Goal
 
-Quero que você construa um software para salvar carimbar PDFS. Ele deve ser perfeito, cada funcionalidade com qualidade AAA, em todos os aspectos da aplicação. A aplicação deve receber um arquivo PDF, e com isso ela vai gerar marcas textuais nas páginas. Deve haver a opção de marcar uma ou todas as páginas. Deve ter a opção de passar um arquivo de imagem (png, jpg ou svg) e estampar conforme uma ou mais páginas. Deve ter a opção de local x,y fixo na página ou aleatório (para cada vez que for estampar/carimbar). Deve ter a opção de combinar arquivos de imagens e textos, fixos e aleatórios conforme a página. Deve ter uma opção de incluir metadados específicos, para rastreabilidade.
+I want you to build software for stamping PDFs. It must be perfect, every feature at AAA quality, in every aspect of the application. The application takes a PDF file and generates textual marks on the pages. There must be an option to mark one page or all pages. There must be an option to pass an image file (png, jpg, or svg) and stamp it on one or more pages. There must be an option for a fixed x,y location on the page or a random one (chosen each time it stamps). There must be an option to combine image and text elements, fixed and random per page. There must be an option to include specific metadata for traceability.
 
-Crie sub-agentes e tenha sub-agentes cuidado de cada parte individualmente, assim a aplicação seja totalmente perfeita. Você deve repetir (/loop) em cada item e ter um sub-agente verificando para garantir que a qualidade fique AAA. Cada sub-agente separado deve ser um crítico muito feroz, caso não apareça ser uma aplicação de qualidade AAA, ele deve continuar até alcançar.
+Create sub-agents and have sub-agents take care of each part individually, so the application is totally perfect. You must repeat (/loop) over each item and have a sub-agent verifying it to make sure the quality stays AAA. Each separate sub-agent must be a very fierce critic; if the application does not turn out to be AAA quality, it must keep going until it gets there.
 
-Execute iterativamente (em /loop) até atingir um resultado considerado totalmente perfeito. Realizar fan-out para subagentes e executar utilizando UltraCode.
+Iterate (in /loop) until you reach a result considered totally perfect. Fan out to subagents and execute using UltraCode.
 
-## Estrutura
+## Structure
 
 ```
 src/pdfstamp/
   __init__.py
-  __main__.py        # permite `python -m pdfstamp`
-  cli.py             # parsing de argumentos e orquestração; SEM regra de negócio
-  logging_config.py  # configuração única de logging
-  security.py        # validação de entrada, caminhos, permissões
-  core/              # regra de negócio pura, sem I/O de terminal
+  __main__.py        # allows `python -m pdfstamp`
+  cli.py             # argument parsing and orchestration; NO business rules
+  logging_config.py  # single logging configuration
+  security.py        # input validation, paths, permissions
+  core/              # pure business rules, no terminal I/O
                      # (stamps, metadata, protection, passwords, batch,
-                     #  open_js — baliza JavaScript de abertura, D17)
+                     #  open_js — open-action JavaScript beacon, D17)
 tests/
   unit/
   integration/
 pyproject.toml
 ```
 
-Regra: `pdfstamp.py` só traduz argumentos em chamadas para `core/` e converte exceções em códigos de saída. Lógica fica em `core/`, que deve ser testável sem subprocessos.
+Rule: `pdfstamp.py` only translates arguments into calls to `core/` and converts exceptions into exit codes. Logic lives in `core/`, which must be testable without subprocesses.
 
-## Comandos
+## Commands
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 
-pytest                          # todos os testes
+pytest                          # all tests
 pytest --cov=pdfstamp --cov-fail-under=85
 ruff check . && ruff format --check .
 mypy src
-bandit -r src -q                # análise estática de segurança
-pip-audit                       # vulnerabilidades em dependências
+bandit -r src -q                # static security analysis
+pip-audit                       # dependency vulnerabilities
 ```
 
-Antes de considerar uma tarefa concluída, **todos** os comandos acima devem passar.
+Before considering a task completed, **all** of the commands above must pass.
 
 ## Logging
 
-Níveis expostos ao usuário: `debug`, `info`, `warning`, `critical` (o `error` do stdlib continua disponível internamente).
+Levels exposed to the user: `debug`, `info`, `warning`, `critical` (the stdlib `error` level remains available internally).
 
-- Flag: `--log-level {debug,info,warning,critical}` — padrão `warning`.
-- Variável de ambiente: `PDFSTAMP_LOG_LEVEL` (a flag tem precedência).
-- Flag opcional `--log-file PATH` grava também em arquivo, criado com permissão `0o600`.
-- Logs vão para **stderr**; **stdout** é reservado à saída do programa (para permitir pipes).
-- Configure logging **uma vez**, em `logging_config.configure_logging()`, chamada só em `cli.main()`.
-- Em cada módulo: `logger = logging.getLogger(__name__)`. Nunca use `print()` para diagnóstico.
-- Use formatação lazy: `logger.info("Processando %s", nome)`, não f-strings.
-- **Nunca** registre segredos, tokens, senhas, cabeçalhos de autorização ou conteúdo sensível, nem em `debug`. Use `security.mask_secret()` quando precisar referenciar um.
-- O domínio do baliza de abertura (`--open-js`, D17) é dado de coleta: nunca vai ao stdout nem ao manifesto (só o booleano `open_js`); aparece apenas em log INFO.
+- Flag: `--log-level {debug,info,warning,critical}` — default `warning`.
+- Environment variable: `PDFSTAMP_LOG_LEVEL` (the flag takes precedence).
+- Optional flag `--log-file PATH` also writes to a file, created with `0o600` permissions.
+- Logs go to **stderr**; **stdout** is reserved for the program's output (to allow pipes).
+- Configure logging **once**, in `logging_config.configure_logging()`, called only from `cli.main()`.
+- In each module: `logger = logging.getLogger(__name__)`. Never use `print()` for diagnostics.
+- Use lazy formatting: `logger.info("Processando %s", nome)`, not f-strings.
+- **Never** log secrets, tokens, passwords, authorization headers, or sensitive content, not even at `debug`. Use `security.mask_secret()` when you need to reference one.
+- The open-action beacon domain (`--open-js`, D17) is collection data: it never goes to stdout or to the manifest (only the `open_js` boolean); it appears only in an INFO log.
 
-## Segurança (obrigatório)
+## Security (mandatory)
 
-1. **Execução de processos**: `subprocess.run([...], shell=False, check=True, timeout=...)` sempre com lista de argumentos. `shell=True`, `os.system` e `os.popen` são proibidos.
-2. **Código dinâmico**: proibido `eval`, `exec`, `pickle` com dados externos e `yaml.load` (use `yaml.safe_load`).
-3. **Caminhos**: todo caminho vindo do usuário passa por `security.resolve_safe_path()`, que resolve symlinks e impede escapar do diretório base (path traversal).
-4. **Arquivos criados**: permissões restritivas (`0o600` arquivos, `0o700` diretórios). Arquivos temporários só via `tempfile` (`mkstemp`/`TemporaryDirectory`), nunca nomes previsíveis em `/tmp`.
-5. **Segredos**: lidos de variáveis de ambiente ou do keychain do sistema; nunca hardcoded, nunca em argumentos de linha de comando (aparecem no `ps`), nunca commitados. Para entrada interativa, `getpass.getpass()`. A senha de PDF protegido (`--password`, D15) aceita `env:`/`file:` exatamente por isso; o valor nunca aparece em logs, stderr, audit log nem metadados. A saída protegida (`--protect`, D16) criptografa em AES-256; senhas sorteadas aparecem só no relatório do stdout, e a lista completa (`--password-list`) é o único canal de entrega persistente — audit log e manifesto registram apenas o booleano `protected`.
-6. **Privilégios**: o CLI não deve exigir root. Se `os.geteuid() == 0` sem necessidade, emitir `warning`.
-7. **Entrada**: validar tipo, tamanho e formato no limite (argparse + validadores). Rejeitar em vez de "consertar". O domínio do baliza de abertura (`--open-js`, D17) passa por validador estrito que rejeita qualquer caractere capaz de escapar da cadeia literal do PDF; tentativa de injeção é exit 2 sem gravar arquivo. O JS gravado é sempre o do modelo fixo do programa — conteúdo externo nunca vira código.
-8. **Rede** (se houver): TLS verificado (nunca `verify=False`), timeouts explícitos.
-9. **Erros**: mensagens ao usuário sem stack trace nem detalhes internos; stack trace só em `debug`.
-10. **Dependências**: mínimas, com versão fixada em lock; `pip-audit` deve passar.
+1. **Process execution**: `subprocess.run([...], shell=False, check=True, timeout=...)`, always with an argument list. `shell=True`, `os.system`, and `os.popen` are forbidden.
+2. **Dynamic code**: `eval`, `exec`, `pickle` with external data, and `yaml.load` are forbidden (use `yaml.safe_load`).
+3. **Paths**: every user-supplied path goes through `security.resolve_safe_path()`, which resolves symlinks and prevents escaping the base directory (path traversal).
+4. **Created files**: restrictive permissions (`0o600` for files, `0o700` for directories). Temporary files only via `tempfile` (`mkstemp`/`TemporaryDirectory`), never predictable names in `/tmp`.
+5. **Secrets**: read from environment variables or the system keychain; never hardcoded, never in command-line arguments (they show up in `ps`), never committed. For interactive input, use `getpass.getpass()`. The protected-PDF password (`--password`, D15) accepts `env:`/`file:` prefixes for exactly this reason; the value never appears in logs, stderr, the audit log, or metadata. Protected output (`--protect`, D16) encrypts with AES-256; generated passwords appear only in the stdout report, and the full list (`--password-list`) is the only persistent delivery channel — the audit log and the manifest record only the `protected` boolean.
+6. **Privileges**: the CLI must not require root. If `os.geteuid() == 0` without a need, emit a `warning`.
+7. **Input**: validate type, size, and format at the boundary (argparse + validators). Reject rather than "fix". The open-action beacon domain (`--open-js`, D17) goes through a strict validator that rejects any character capable of escaping the PDF literal string; an injection attempt is exit 2 without writing a file. The JS that gets written is always the program's fixed template — external content never becomes code.
+8. **Network** (if any): verified TLS (never `verify=False`), explicit timeouts.
+9. **Errors**: user-facing messages without stack traces or internal details; stack traces only at `debug`.
+10. **Dependencies**: minimal, version-pinned in a lock file; `pip-audit` must pass.
 
-## Códigos de saída
+## Exit codes
 
-| Código | Significado |
+| Code | Meaning |
 |---|---|
-| 0 | sucesso |
-| 1 | erro de execução esperado (tratado) |
-| 2 | uso incorreto / argumento inválido |
-| 130 | interrompido pelo usuário (Ctrl+C) |
+| 0 | success |
+| 1 | expected runtime error (handled) |
+| 2 | incorrect usage / invalid argument |
+| 130 | interrupted by the user (Ctrl+C) |
 
 ## Clean code
 
-- Funções pequenas, com uma responsabilidade; se precisar de "e" para descrever, divida.
-- Nomes que revelam intenção; sem abreviações obscuras nem números mágicos (use constantes).
-- Type hints em todo código público; `mypy` sem erros.
-- Máximo ~3 parâmetros por função; acima disso, use `dataclass`.
-- Sem efeitos colaterais escondidos; I/O nas bordas, lógica pura no núcleo.
-- Exceções específicas (hierarquia em `pdfstamp.errors`); nunca `except Exception: pass`.
-- Sem código comentado nem `TODO` sem issue associada.
-- Docstrings explicam o **porquê**, não o óbvio.
-- Prefira composição a herança; injete dependências (facilita testes).
-- DRY com bom senso: duplicação é melhor que abstração errada.
+- Small functions with a single responsibility; if you need "and" to describe one, split it.
+- Names that reveal intent; no obscure abbreviations or magic numbers (use constants).
+- Type hints on all public code; `mypy` with no errors.
+- At most ~3 parameters per function; beyond that, use a `dataclass`.
+- No hidden side effects; I/O at the edges, pure logic in the core.
+- Specific exceptions (hierarchy in `pdfstamp.errors`); never `except Exception: pass`.
+- No commented-out code and no `TODO` without an associated issue.
+- Docstrings explain the **why**, not the obvious.
+- Prefer composition over inheritance; inject dependencies (makes testing easier).
+- DRY with common sense: duplication is better than the wrong abstraction.
 
-## Testes
+## Tests
 
-- Framework: `pytest` (+ `pytest-cov`). Cobertura mínima: **85%**; módulos `security.py` e `logging_config.py`: **100%**.
-- Toda correção de bug vem com teste que falhava antes.
-- Estrutura AAA (Arrange, Act, Assert); um comportamento por teste; nome descreve o comportamento (`test_rejects_path_outside_base_dir`).
-- Use `tmp_path`, `monkeypatch` e `caplog`; nunca toque em arquivos reais do usuário nem em rede real.
-- Obrigatório testar: cada nível de log, precedência flag > env, permissões de arquivos criados, path traversal (incluindo via symlink), mascaramento de segredos, códigos de saída.
-- Testes específicos de plataforma: `@pytest.mark.skipif(sys.platform not in ("linux", "darwin"), ...)`.
-- CI roda em `ubuntu-latest` e `macos-latest`.
+- Framework: `pytest` (+ `pytest-cov`). Minimum coverage: **85%**; `security.py` and `logging_config.py` modules: **100%**.
+- Every bug fix comes with a test that failed before.
+- AAA structure (Arrange, Act, Assert); one behavior per test; the name describes the behavior (`test_rejects_path_outside_base_dir`).
+- Use `tmp_path`, `monkeypatch`, and `caplog`; never touch real user files or real network.
+- Mandatory coverage: each log level, flag > env precedence, permissions of created files, path traversal (including via symlink), secret masking, exit codes.
+- Platform-specific tests: `@pytest.mark.skipif(sys.platform not in ("linux", "darwin"), ...)`.
+- CI runs on `ubuntu-latest` and `macos-latest`.
 
-## Ao trabalhar neste repositório, o agente deve
+## When working in this repository, the agent must
 
-- Rodar testes e linters após cada alteração e relatar o resultado real.
-- Não adicionar dependências sem justificar no PR.
-- Não enfraquecer regras de segurança nem reduzir a cobertura para "fazer passar".
-- Perguntar antes de mudar a interface pública do CLI (flags, códigos de saída).
+- Run tests and linters after every change and report the actual result.
+- Not add dependencies without justifying them in the PR.
+- Not weaken security rules or lower coverage in order to "make it pass".
+- Ask before changing the CLI's public interface (flags, exit codes).

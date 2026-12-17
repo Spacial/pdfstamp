@@ -1,8 +1,8 @@
 # CLAUDE.md
 
-As instruções obrigatórias para qualquer agente de IA (Claude, Codex, Gemini,
-Copilot, OpenCode ou pessoa) que trabalhe neste repositório estão em
-**[docs/agents.md](docs/agents.md)** — arquitetura, segurança, logging, testes,
-códigos de saída, commit e definição de pronto.
+The mandatory instructions for any AI agent (Claude, Codex, Gemini,
+Copilot, OpenCode, or person) working in this repository live in
+**[docs/agents.md](docs/agents.md)** — architecture, security, logging,
+testing, exit codes, commits, and Definition of Done.
 
-Comece por [docs/handoff/README.md](docs/handoff/README.md).
+Start with [docs/handoff/README.md](docs/handoff/README.md).

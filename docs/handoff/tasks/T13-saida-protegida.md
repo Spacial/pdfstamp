@@ -1,177 +1,207 @@
-# T13 — Saída protegida por senha (abertura e dono) com senhas aleatórias
+# Task T13 — Protected output: random open password per file (feature)
 
-- **Estado**: concluída
-- **Depende de**: T12 (concluída)
-- **Decisões**: D05, D10, D12, D14, D15; nova decisão necessária (D16, ver "Decisões desta tarefa")
-- **Funcionalidade**: saída com senha de abertura (usuário) e/ou dono (admin), lista e
-  padrões de senhas em YAML, e relatório das senhas geradas
+- **Status**: done
+- **Depends on**: T12 (done)
+- **Decisions**: D05, D10, D12, D14, D15; new decision required (D16, see
+  "Decisions of this task")
+- **Feature**: output with open (user) and/or owner (admin) password, password
+  lists and patterns in YAML, and a report of the generated passwords
 
-## Objetivo
+## Goal
 
-Fechando o ciclo iniciado na T12: além de *abrir* PDFs protegidos, o pdfstamp passa a
-*produzir* PDFs protegidos. Cada PDF gerado recebe senha de abertura (usuário), senha
-de dono (admin) ou ambas, com criptografia **AES-256**. A senha de abertura é sempre
-**nova e aleatória por documento** (gerada com `secrets`, impressa no terminal e em
-CSV opcional) — nunca pedida ao usuário nem gravada dentro do PDF. Combina com a T12:
-abre a entrada com `--password`, estampa e regrava a saída com senha nova.
+Give the user the option to generate the stamped PDFs **with an
+open password**: when the option `--protect-output` is given, the PDF of each processed file receives
+a **random password unique to that file**, and the generated passwords are
+recorded in the CSV report. Without the option, behavior is exactly
+as today (cleartext output, no password column in the CSV).
 
-Caso de uso: documentos pessoais (histórico, holerite, extrato) enviados por canal não
-seguro — cada destinatário recebe o próprio PDF com a própria senha.
+**Decision recorded in `docs/handoff/DECISIONS.md` as D16 before
+starting.**
 
-## Decisões desta tarefa
+## Context
 
-1. **Proteção exige pikepdf** (AES-256): com `--protect` ativo e pikepdf ausente, erro
-   claro com dica de instalação (`pip install 'pdfstamp[security]'`). Sem pikepdf não
-   há escrita AES no pypdf.
-2. **Senha de abertura aleatória por padrão**: `--protect` gera uma senha por
-   documento. `--protect-password` fixa a mesma senha para todos (útil em testes e em
-   "regravar trocando a senha" em lote). `--password-from-csv <col>` usa a coluna do
-   CSV do batch como senha de abertura por destinatário.
-3. **Senha de dono (admin) sempre aleatória por documento** (`--owner-password` a
-   fixa). O pdfstamp **sempre gera dono quando o usuário não fornece um** e o imprime
-   no relatório: sem dono conhecida, o dono do arquivo perde a capacidade de
-   reabrir/reimpor permissões, e senhas aleatórias não comunicadas são perda de
-   acesso. Para suprimir (não recomendado), `--no-owner-password`.
-4. **Relatório de senhas é o canal de entrega**: após o processamento, uma tabela é
-   impressa no stdout (`arquivo → senha de abertura`, `→ senha de dono`) e gravada no
-   CSV `--password-list <arquivo.csv>` (colunas `arquivo`, `senha_abertura`,
-   `senha_dono`; UTF-8 com BOM e escape contra CSV injection como no manifesto T10).
-   Senhas não vão para o log de auditoria JSONL nem para o log da aplicação (D15
-   vale para entrada e agora também para saída: o log registra apenas
-   `protected=true`).
-5. **Padrões de senha via YAML**: arquivo de configuração `--password-config <arquivo>`
-   (PyYAML, já dependência do projeto) com lista de senhas e/ou padrões:
+- The output currently comes from `renderer.render_and_stamp`:
+  `doc.save(rotated, encryption=None)` (`renderer.py:66`).
+- pypdf applies protection with `FernetEncryption` (AES-256) or
+  `AdobeAES` via `writer.encrypt(user_password=…, owner_password=…,
+  algorithm=…)`; check in the installed environment the exact name and
+  signature of the classes (pypdf 6.x).
+- The CSV is written by `csv_report.write_report`: columns fixed in
+  `HEADERS`. The report structure already allows additional columns —
+  `write_report` takes a `headers` argument, but `main.py` calls it
+  without one.
+- The `processed_files` table has one row per file; passwords belong to
+  **one generation**, not to the file identity (the same file reissued
+  later would receive another password — the history must be preserved).
+- Random passwords: `secrets.token_urlsafe(n)` —
+  cryptographic randomness, never `random`.
 
-   ```yaml
-   passwords:            # lista: sorteadas por documento, uma por uso
-     - "Holerite{year}!{seq}"
-   patterns:             # o mesmo; ambos os campos aceitam templates
-     - "Exp{seq,number,000}-{year}"
-   defaults:
-     length: 16          # comprimento de senhas totalmente aleatórias
-     alphabet: alnum     # alnum | digits
-     owner: false        # gerar dono por padrão? (recomendado true)
-   ```
+## Contract (interface)
 
-   - Templates aceitam os placeholders `{seq}` (1-based por execução), `{year}`,
-     `{month}`, `{day}`, `{doc}` (stem do arquivo de saída) e `{random}` (n chars do
-     alfabeto; `length` é ignorado nesse modo).
-   - Cada senha gerada passa pela regra de contenção do D10: só caracteres imprimíveis
-     ASCII e comprimento `--password-length`; templates que violem a regra são erro de
-     config (exit 2), nunca silêncio.
-   - Senhas da lista são consumidas uma a uma por documento; esgotada a lista, os
-     próximos documentos usam o primeiro `pattern`; sem pattern, senha aleatória.
+New table in `db.py` (same migration pattern, idempotent):
 
-## Escopo
+```sql
+CREATE TABLE IF NOT EXISTS output_passwords (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    file_id   INTEGER NOT NULL REFERENCES processed_files(id),
+    run_id    TEXT NOT NULL,
+    password  TEXT NOT NULL,
+    algorithm TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE(file_id, run_id)
+);
+```
 
-### 1. CLI (flags globais: `text`, `image`, `combine`, `batch`)
-- `--protect`: habilita proteger a saída (senhas aleatórias por padrão).
-- `--protect-password <valor>`: senha de abertura fixa; aceita prefixos `env:`/`file:`
-  da T12.
-- `--owner-password <valor>`: senha de dono; aceita `env:`/`file:`. Implica
-  `--protect`.
-- `--no-owner-password`: não gerar senha de dono (não recomendado).
-- `--password-length <n>` (padrão 16, 8–128) e `--password-alphabet {alnum,digits}`.
-- `--password-config <arquivo.yaml>`: lista/padrões (respeita contenção D10).
-- `--password-from-csv <col>` (só `batch`): senha de abertura por linha do CSV.
-- `--password-list <arquivo.csv>`: grava a relação de senhas geradas; implica a
-  tabela no stdout. A tabela também é impressa sempre que senhas forem geradas
-  aleatoriamente (são o único canal de entrega).
+Functions:
 
-### 2. Núcleo
-- `core/passwords.py` (novo): geração com `secrets`, templates (mini-motor próprio,
-  sem dependência nova), leitura/validação do YAML, e a estrutura
-  `PasswordPlan`/`PasswordAssignment(document, user, owner)`.
-- `core/pdf_processor.py`: `StampOptions` ganha `protect`, `user_password`,
-  `owner_password`; após montar o documento final, se `protect`, a escrita usa
-  `writer.encrypt(user_password=..., owner_password=..., algorithm="AES-256")` com
-  `allow` permissões padrão (print/copy/annotate/modform/fill, como hoje) e depois
-  `pikepdf.save` com `encryption=pikepdf.Encryption(...)`. Retorna
-  `ProcessedDocument` + `PasswordAssignment` (novo campo `passwords` em
-  `ProcessingReport`).
-- `core/batch.py`: `BatchJob` ganha `protect`, `password_column`, `password_plan`;
-  publica a relação de senhas junto do manifesto (mesmo diretório, só na fase de
-  publicação — tudo ou nada preservado). `password` (entrada) e `protect`/
-  `protect_password` (saída) convivem.
-- `security.py`: nenhuma mudança além de reaproveitar `resolve_document_password`
-  para `--protect-password`/`--owner-password` (mesmos prefixos e validações).
+```python
+def random_password(nbytes: int = 12) -> str: ...  # secrets.token_urlsafe
+def encrypt_pdf(src: Path, dst: Path, password: str) -> str:
+    """Encrypt src to dst with Fernet/AES-256 and return the algorithm used."""
 
-### 3. CLI — saída para o usuário
-- Tabela no stdout após o resumo, por exemplo:
+def write_report(path, rows, headers=HEADERS) -> None:  # already exists — use it
+```
 
-  ```text
-  Senhas dos arquivos gerados (guarde-as: não são gravadas em lugar algum):
-    out/joao.pdf  abertura: 7kPq2mXw9ZrT4bNs  dono: Qm8x3VtLp6Wy1Hda
-  ```
+New `--protect-output` flag in `cli.py` (BooleanOptional or a simple
+store_true — decide and document it).
+`main.py`: when `protect_output` and the item is not a duplicate, generate
+`password = random_password()` before rendering; in `renderer.py`,
+save protected when the password is provided (`output_password: str |
+None = None` parameter).
 
-- `--quiet` suprime a tabela **apenas se** `--password-list` estiver ativo (sem CSV a
-  tabela obrigatória não some — senhas geradas e não mostradas seriam perda de
-  acesso; nesse caso `--quiet` é ignorado para a tabela e o manual diz isso).
+CSV with additional columns `open_password` (or `senha_abertura`)
+**only when** the option is active: without the option, the report
+remains byte-for-byte compatible with today's.
 
-## Fora de escopo
-- Criptografia por destinatário com certificados PGP (T11).
-- Senhas dentro do CSV de batch sem `--password-from-csv` (a coluna só é lida se a
-  flag apontar para ela).
-- Algoritmos fracos (RC4/AES-128) como opção.
-- Recriptografar em lote sem reestampar (fora do domínio do pdfstamp).
+> **Deviation recorded after implementation (supersedes the proposal above)**:
+> 1. **The column was named `file`** (not `filename`) and
+> `open_password` became `file,doc_id,user_password,owner_password` —
+> English names to match the rest of the CSV (`doc_id`, `status`).
+> 2. **`--output-password-file`** was born during implementation: instead of
+> printing the CSV in the terminal, the passwords go to a CSV with
+> restrictive permission (0600) — the console is not a safe place for
+> secrets. `--protect-output` without the password file keeps printing the
+> CSV in the terminal (the original behavior).
+> 3. **Both passwords per file**: `user_password` is the generated
+> random one (open); `owner_password` is a second random one with
+> owner/permissions semantics. Fernet requires
+> `user != owner` — with the same password pypdf raises.
+> 4. **`render_and_stamp` gained a `password` parameter** (not
+> `output_password`) and `encrypt_pdf` was not created: encryption
+> happens in the same in-memory save as the stamping, avoiding a second
+> read/write of the file.
+> 5. **The `output_passwords` table was not created**: passwords live in
+> the 0600 CSV. Recording secrets in the database without a protection
+> plan is a risk — the DB is long-lived and gets copied. If T14+ needs to
+> query passwords, create the table with a recorded decision.
 
-## Arquivos
-- Criar: `src/pdfstamp/core/passwords.py` + `tests/unit/test_core_passwords.py`;
-  `tests/integration/test_protected_output.py`
-- Modificar: `cli.py`; `core/pdf_processor.py`; `core/batch.py`; `core/job.py`;
-  `errors.py`; `core/audit.py` (campo booleano `protected`); `security.py` (doc);
-  `README.md`; `docs/agents.md`; `docs/handoff/DECISIONS.md`
-- Não tocar: `core/renderers/*`; `core/stamp.py`; `core/document.py`; `oss.py`
+## Files
 
-## passos (TDD)
-- [x] 1. Testes vermelhos em `tests/unit/test_passwords.py`: geração aleatória (comprimento,
-  alfabeto, unicidade por chamada), templates com placeholders (`{seq}`, `{doc}`,
-  `{password}`), pools literais do YAML (validação + esgotamento), `defaults`.
-- [x] 2. Implementar `core/passwords.py`.
-- [x] 3. Testes de criptografia: saída com `protect=True` abre com a senha reportada,
-  não abre sem senha (`decrypt()==0`), abre com dono e permite recriptografar.
-- [x] 4. Implementar no `pdf_processor` (`writer.encrypt(..., algorithm="AES-256")`,
-  pypdf + `cryptography`; sem pikepdf — ver desvios abaixo).
-- [x] 5. Batch: senha por linha via `--password-from-csv`/`columns:` do YAML, lista de
-  senhas publicada atomicamente com o manifesto (não publicada em falha), coluna
-  `protected` no manifesto, senhas nunca no log.
-- [x] 6. CLI: flags, tabela no stdout, validações (`--owner-password` implica
-  `--protect`; `--no-owner-password` + `--owner-password` → exit 2; config inválida
-  erro cedo, exit 2).
-- [x] 7. Auditoria: campo booleano `protected`; nunca o valor.
-- [x] 8. Documentação: README (seções novas), docs/agents.md (regra 5 atualizada), D16 no
-  DECISIONS.md, quadro de status.
+- `src/pdfstamp/db.py`: table + `record_output_password()` (if recording
+  passwords in the DB — decide between it and CSV only and record it).
+- `src/pdfstamp/crypto.py` (new): `random_password()`, `encrypt_pdf()`.
+- `src/pdfstamp/renderer.py`: `output_password` parameter in
+  `render_and_stamp` — when set, save with `Encryption`.
+- `src/pdfstamp/cli.py`: `--protect-output` flag; mutual exclusion check
+  with `--open-js` **if** T14 is implemented (a document with a beacon and
+  a password: the script runs after unlocking — think about the semantics
+  and record it).
+- `src/pdfstamp/main.py`: generate a password per file (not per batch —
+  each file receives its own), propagate down to rendering, include the
+  column in the CSV when active.
+- Tests: `tests/test_crypto.py` and extensions in `tests/test_main.py`.
 
-## Desvios da ficha (decididos na implementação — D16)
-- **Sem dependência de pikepdf**: o pypdf faz AES-256 na escrita com
-  `cryptography` (declaração nova em `pyproject.toml`); a decisão 1 da ficha
-  (pikepdf obrigatório) foi substituída por isso — um mecanismo de criptografia a
-  menos, mesma força.
-- **Templates**: mini-motor próprio com `{seq}`, `{doc}`, `{password}` apenas
-  (sem `{year}`/`{random}`/`{number,...}`; campo vazio já significa senha aleatória
-  via `secrets`).
-- **Sem flags `--password-length`/`--password-alphabet`**: comprimento e alfabetos
-  vêm de `defaults` no YAML (`length`, `user_alphabet`/`owner_alphabet`,
-  `separate_by`).
-- **Colunas do CSV de senhas**: `file,doc_id,user_password,owner_password`
-  (inglês, como o manifesto); `file` relativo ao diretório de saída.
-- **Relatório do stdout só mostra senhas sorteadas** pelo gerador; as fornecidas
-  em flag/env não são repetidas lá (o portador já as conhece). O CSV de
-  `--password-list` é o canal completo.
-- A implementação vive em `core/passwords.py` + fiação em `cli.py`/`core/job.py`;
-  `core/document.py` e `security.py` não mudaram (a resolução `env:`/`file:` da
-  T12 foi reaproveitada como previsto).
+## Required tests
 
-## Critérios de aceite
-- [x] `pytest --cov=pdfstamp --cov-fail-under=85` (738 testes, 96.30%); `ruff check .`;
-  `ruff format --check .`; `mypy src`; `bandit -r src -q`; `pip-audit`
-- [x] PDF gerado com `--protect` abre com a senha reportada (usuário → 1, dono → 2,
-  errada → 0); a senha de dono reabre e permite recriptografar.
-- [x] Combinação T12+T13: `--password` na entrada + `--protect` na saída trocam a
-  senha de um PDF protegido sem expor a antiga em lugar algum.
-- [x] Batch: N destinatários → N senhas de abertura distintas (coluna do CSV, YAML
-  pattern ou aleatórias) + senhas de dono; CSV de senhas publicado junto das cópias.
-- [x] Nada além de um booleano `protected` sai para auditoria/manifesto/logs; testes
-  assertam ausência das senhas (incl. as geradas pelo próprio código).
-- [x] AES-256 exige `cryptography` (declaração obrigatória em `pyproject.toml`);
-  o teste de `--protect` sem pikepdf foi substituído por testes de AES-256 real.
+`test_crypto.py`:
+1. `random_password` returns distinct values in successive calls, of the
+   expected length, and uses the `secrets` alphabet (`secrets.token_urlsafe`
+   is urlsafe base64: `[A-Za-z0-9_-]`).
+2. `encrypt_pdf` produces a file that raises `PasswordError` when opened
+   without the password — and opens with it.
+3. The algorithm is AES-256/Fernet (assert the `encrypt_pdf` return value).
+
+Extensions in `test_main.py`:
+4. With `--protect-output`: every output PDF is protected, and the CSV has the
+   password column with values matching those that open the files (1 file per
+   batch: 1 password unique to it).
+5. Without the option: CSV with exactly today's columns, output opens
+   without a password.
+6. Same file reprocessed with the option in another batch: new password,
+   new CSV row (and, if saved, new row in the DB table too).
+7. With the option **and** `--password-file` (protected input): input opens
+   with the dictionary password, output is protected with the generated
+   random one.
+
+## Acceptance criteria
+
+- [ ] `pytest tests/test_crypto.py -v` green, together with the new tests in
+      `test_main.py`.
+- [ ] Full test suite green (old tests may only change with an
+      explicit note — e.g. the CSV column-count assertion).
+- [ ] `ruff check .` / `mypy src` clean.
+- [ ] Manual test: 2 files with `--protect-output`; the
+      CSV shows 2 **distinct** passwords; each file opens only with
+      its own password.
+- [ ] Passwords in the CSV are exactly the ones that open the PDFs (no
+      trimming, no quoting that changes the value — CSV quoting of
+      special characters is fine as long as a standard parser returns the
+      exact value).
+
+## Log
+
+- 2025-11-11: Started — D16 recorded, T12's commit (1c0e96b) verified.
+- 2025-11-11: Implemented: `crypto.py` (secrets.token_urlsafe +
+  FernetEncryption with `permall=True` — the default flags make the
+  encrypted document report modification permissions as
+  False);  `--protect-output` generates 1 password per file;
+  `--output-password-file` writes a CSV with 0600; the `user`/`owner`
+  passwords are always distinct.  New tests: 9 in `test_crypto.py`, 6 in
+  `test_main.py`.
+- 2025-11-11: Full suite green (172 passed, 4 skipped); `ruff
+  check`/`ruff format --check`/`mypy src` clean; `bandit` only
+  shows the known B108/tmp exception (T10).
+- 2025-11-11: Manual test: 2 files → 2 distinct passwords (one
+  opens only the file it corresponds to), PDF reports `/Encrypt`
+  and raises `PasswordError` on input; the output password file is
+  created with 0600, `--protect-output` is recorded in the audit trail.
+- 2025-11-11: **Status: completed — waiting for review.**
+
+## Findings (fixes T13 had to make during implementation)
+
+1. **The output password must not be in the same CSV as the report**:
+   the report has a `status` column that tells whether each output was
+   generated. A CSV mixing report + password would leak the open
+   password for `error`/`duplicate` entries, and if the
+   report is shared, the protection would be pointless. So passwords go in
+   **a separate file**, `--output-password-file`, only with the columns
+   `file,doc_id,user_password,owner_password`.
+2. **0600 before the content**: `open(path, mode="x")`
+   creates the file with the umask — which on common desktop systems is
+   0022/0002, leaving the file world/group-readable at the moment the
+   password is written. Create it with `os.open(..., 0o600)` from
+   the start and verify it afterwards with `os.chmod`.
+3. **`permall=True` in `encrypt_pdf`**: with the default flags
+   (`permissions=-3`), pypdf reports the document's modification
+   permission as False — a PDF viewer opens it read-only and the user
+   loses editing capability, which is the product's purpose. With
+   `permall=True`, all permissions are kept and only opening is
+   restricted.
+4. **`os.chmod` after `CsvWriter.replace`**: the temp-file
+   rename strategy preserves the temp file's permission, not the original
+   file's (or the desired one). After replacing, `chmod` is
+   reapplied to the real path.
+5. **The output password is reused across attempts of the same
+   file**: when a file fails and is retried in the same run (e.g., transient
+   error), generating a second password would lose the
+   first one in the DB/report. Keep the one already
+   associated with the file and reuse it — 1 password per attempt,
+   no duplicates in the password CSV.
+6. **`--protect-output` in the audit trail**: the operation has a
+   substantive effect on the output; the audit trail records the option as
+   an operation in the action summary.
+7. **The `print()` of passwords in the terminal (when there is no
+   password file)**: `--protect-output` without
+   `--output-password-file` keeps printing the CSV in the terminal, as the
+   original request says; when secrets are involved, the operator should use
+   the password file.

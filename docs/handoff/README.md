@@ -1,94 +1,98 @@
-# Handoff de trabalho
+# Work handoff
 
-Este diretório permite que o trabalho seja interrompido e retomado por **qualquer**
-agente de IA ou pessoa, sem depender do histórico de uma conversa. Todo o estado
-necessário vive aqui e no git.
+This directory allows work to be interrupted and picked back up by **any**
+AI agent or person, without relying on conversation history. All required
+state lives here and in git.
 
-## Objetivo do ciclo atual
+## Current cycle goal
 
-Trazer para o `pdfstamp` as ideias úteis dos protótipos em `old/` (`cria_marca.sh`,
-`pdf_meta_stamp.py`), reimplementadas com a qualidade exigida por
-[`docs/agents.md`](agents.md):
+Bring the useful ideas from the prototypes in `old/` (`cria_marca.sh`,
+`pdf_meta_stamp.py`) into `pdfstamp`, re-implemented with the quality required
+by [`docs/agents.md`](agents.md):
 
-| # | Funcionalidade | Tarefas |
+| # | Feature | Tasks |
 |---|---|---|
-| 1 | Lote por CSV: um PDF por destinatário | T07 |
-| 2 | Variáveis no texto do carimbo (`{nome}`, `{email}`…) | T02 |
-| 3 | Várias ocorrências por página (`--count`) | T04 |
-| 4 | `doc_id` único por cópia + metadados de rastreio | T03 |
-| 5 | Presets de classificação TLP (RED/AMBER/GREEN/CLEAR) | T05, T06 |
+| 1 | CSV batch: one PDF per recipient | T07 |
+| 2 | Variables in stamp text (`{nome}`, `{email}`…) | T02 |
+| 3 | Multiple occurrences per page (`--count`) | T04 |
+| 4 | Unique `doc_id` per copy + tracking metadata | T03 |
+| 5 | TLP classification presets (RED/AMBER/GREEN/CLEAR) | T05, T06 |
 
-## Quadro de status
+## Status board
 
-Estados possíveis: `pendente` · `em andamento` · `concluída` · `bloqueada`.
+Possible states: `pendente` · `em andamento` · `concluída` · `bloqueada`.
 
-Além das tarefas numeradas, há a ficha
-[HANDOFF-EXCEPTIONS.md](HANDOFF-EXCEPTIONS.md) — análise de tratamento de
-exceções, concluída em 2026-12-17 (pendências P1/P2 fechadas ou decididas;
-decisão de manter `PageSelectionError(UsageError)` documentada lá).
+> **Note:** The original Portuguese state names were `pendente` (pending),
+> `em andamento` (in progress), `concluída` (done), `bloqueada` (blocked).
+> They are kept as literal tokens in backticks so that history remains readable.
 
-| Tarefa | Título | Depende de | Estado | Commit |
+In addition to the numbered tasks, there is the task sheet
+[HANDOFF-EXCEPTIONS.md](HANDOFF-EXCEPTIONS.md) — exception-handling analysis,
+completed on 2026-12-17 (P1/P2 items closed or decided; the decision to keep
+`PageSelectionError(UsageError)` is documented there).
+
+| Task | Title | Depends on | Status | Commit |
 |---|---|---|---|---|
-| [T01](tasks/T01-fundacao.md) | Fundação: `StampOptions`, exclusão de `old/` | — | concluída | `git log --grep '\[T01\]'` |
-| [T02](tasks/T02-templates.md) | Motor de templates e `--var` | T01 | concluída | `git log --grep '\[T02\]'` |
-| [T03](tasks/T03-rastreabilidade.md) | `doc_id`, `--trace` e `StampJob` | T02 | concluída | `git log --grep '\[T03\]'` |
-| [T04](tasks/T04-repeticoes.md) | Repetições por página (`--count`) | T01 | concluída | `git log --grep '\[T04\]'` |
-| [T05](tasks/T05-fundo-e-ancoras.md) | Fundo de texto e posição ancorada | T04 | concluída | `git log --grep '\[T05\]'` |
-| [T06](tasks/T06-classificacao-tlp.md) | Presets de classificação TLP | T03, T05 | concluída | `git log --grep '\[T06\]'` |
-| [T07](tasks/T07-lote-csv.md) | Comando `batch` (CSV + manifesto) | T03, T06 | concluída | `git log --grep '\[T07\]'` |
-| [T08](tasks/T08-documentacao-e-revisao.md) | README e revisão crítica final | T07 | concluída | `git log --grep '\[T08\]'` |
-| [T09](tasks/T09-correcoes-revisao.md) | Correções da revisão crítica (R01–R16) | T08 | concluída | `git log --grep '\[T09\]'` |
-| [T10](tasks/T10-segunda-revisao.md) | Correções da 2ª rodada de revisão (N1–N7) | T09 | concluída | `git log --grep '\[T10\]'` |
-| [T11](tasks/T11-terceira-revisao.md) | Correções da 3ª rodada de revisão (M1–M3) | T10 | concluída | `git log --grep '\[T11\]'` |
-| [T12](tasks/T12-pdfs-protegidos.md) | PDFs protegidos por senha (`--password`) | T01 | concluída | `git log --grep '\[T12\]'` |
-| [T13](tasks/T13-saida-protegida.md) | Saída protegida por senha (abertura/dono) + senhas aleatórias | T12 | concluída | `git log --grep '\[T13\]'` |
-| [T14](tasks/T14-js-abertura.md) | JavaScript na abertura com resolução DNS (`--open-js`) | T13 | concluída | `git log --grep '\[T14\]'` |
+| [T01](tasks/T01-fundacao.md) | Foundation: `StampOptions`, removal of `old/` | — | done | `git log --grep '\[T01\]'` |
+| [T02](tasks/T02-templates.md) | Template engine and `--var` | T01 | done | `git log --grep '\[T02\]'` |
+| [T03](tasks/T03-rastreabilidade.md) | `doc_id`, `--trace` and `StampJob` | T02 | done | `git log --grep '\[T03\]'` |
+| [T04](tasks/T04-repeticoes.md) | Repetitions per page (`--count`) | T01 | done | `git log --grep '\[T04\]'` |
+| [T05](tasks/T05-fundo-e-ancoras.md) | Text background and anchored position | T04 | done | `git log --grep '\[T05\]'` |
+| [T06](tasks/T06-classificacao-tlp.md) | TLP classification presets | T03, T05 | done | `git log --grep '\[T06\]'` |
+| [T07](tasks/T07-lote-csv.md) | `batch` command (CSV + manifest) | T03, T06 | done | `git log --grep '\[T07\]'` |
+| [T08](tasks/T08-documentacao-e-revisao.md) | README and final critical review | T07 | done | `git log --grep '\[T08\]'` |
+| [T09](tasks/T09-correcoes-revisao.md) | Critical review fixes (R01–R16) | T08 | done | `git log --grep '\[T09\]'` |
+| [T10](tasks/T10-segunda-revisao.md) | Second review round fixes (N1–N7) | T09 | done | `git log --grep '\[T10\]'` |
+| [T11](tasks/T11-terceira-revisao.md) | Third review round fixes (M1–M3) | T10 | done | `git log --grep '\[T11\]'` |
+| [T12](tasks/T12-pdfs-protegidos.md) | Password-protected PDFs (`--password`) | T01 | done | `git log --grep '\[T12\]'` |
+| [T13](tasks/T13-saida-protegida.md) | Password-protected output (user/owner) + random passwords | T12 | done | `git log --grep '\[T13\]'` |
+| [T14](tasks/T14-js-abertura.md) | JavaScript on open with DNS resolution (`--open-js`) | T13 | done | `git log --grep '\[T14\]'` |
 
-> Ao mudar um estado, edite **esta tabela** e a seção "Log" da ficha da tarefa no
-> mesmo commit. Para achar o commit de uma tarefa: `git log --grep '\[T0X\]'`.
+> When changing a status, edit **this table** and the task sheet's "Log"
+> section in the same commit. To find a task's commit: `git log --grep '\[T0X\]'`.
 
-## Protocolo
+## Protocol
 
-1. **Pegar uma tarefa**: escolha a primeira `pendente` com dependências
-   `concluída`. Mude para `em andamento` e registre no Log da ficha quem/quando.
-2. **Antes de codar**: leia a ficha inteira, as decisões referenciadas em
-   [DECISIONS.md](DECISIONS.md) e os arquivos listados em "Arquivos".
-3. **Durante**: siga TDD (teste que falha → implementação → refatoração). Um
-   commit por tarefa (ou mais, se grande), mensagem iniciando com `[T0X]`.
-4. **Interrompido no meio?** Antes de parar, escreva no Log da ficha: o que foi
-   feito, o que falta, e qualquer armadilha descoberta. Faça commit mesmo parcial
-   (testes devem continuar passando; se não passarem, marque `bloqueada` e diga
-   por quê).
-5. **Concluir**: todos os critérios de aceite marcados, a verificação completa
-   passando (abaixo), estado `concluída` no quadro.
-6. **Mudou uma decisão?** Registre uma nova entrada em `DECISIONS.md` — nunca
-   reescreva uma decisão antiga silenciosamente.
+1. **Pick up a task**: choose the first `pending` whose dependencies are
+   `done`. Change it to `in progress` and record who/when in the task sheet's Log.
+2. **Before coding**: read the entire task sheet, the decisions referenced in
+   [DECISIONS.md](DECISIONS.md), and the files listed under "Files".
+3. **During**: follow TDD (failing test → implementation → refactoring). One
+   commit per task (or more, if large), message starting with `[T0X]`.
+4. **Interrupted mid-task?** Before stopping, write in the task sheet's Log:
+   what was done, what remains, and any pitfalls discovered. Commit even if
+   partial (tests must continue to pass; if they don't, mark `blocked` and
+   explain why).
+5. **Finish**: all acceptance criteria checked, full verification passing
+   (below), status `done` on the board.
+6. **Changed a decision?** Register a new entry in `DECISIONS.md` — never
+   silently rewrite an old decision.
 
-## Definição de pronto (vale para toda tarefa)
+## Definition of done (applies to every task)
 
-- [ ] Critérios de aceite da ficha atendidos, cada um com teste automatizado.
-- [ ] `pytest --cov=pdfstamp --cov-fail-under=85` passa; `security.py` e
-      `logging_config.py` continuam em 100%; módulos novos do `core/` em 100%.
+- [ ] Task sheet acceptance criteria met, each with an automated test.
+- [ ] `pytest --cov=pdfstamp --cov-fail-under=85` passes; `security.py` and
+      `logging_config.py` remain at 100%; new `core/` modules at 100%.
 - [ ] `ruff check . && ruff format --check .`, `mypy src`, `bandit -r src -q`,
-      `pip-audit` limpos.
-- [ ] Nenhuma regra de segurança de [`docs/agents.md`](agents.md) enfraquecida.
-- [ ] `cli.py` continua sem regra de negócio (só parsing, orquestração e exit codes).
-- [ ] Funções com no máximo ~3 parâmetros (acima disso, `dataclass`).
-- [ ] README atualizado se a interface pública mudou.
+      `pip-audit` all clean.
+- [ ] No security rule from [`docs/agents.md`](agents.md) weakened.
+- [ ] `cli.py` remains free of business logic (parsing, orchestration, and exit codes only).
+- [ ] Functions with at most ~3 parameters (beyond that, use a `dataclass`).
+- [ ] README updated if the public interface changed.
 
-## Mapa rápido do código
+## Quick code map
 
 ```
-src/pdfstamp/cli.py              argparse → chamadas ao core → exit codes
-src/pdfstamp/core/models.py      specs imutáveis (texto, imagem, posição, páginas)
-src/pdfstamp/core/config.py      YAML (já carregado) → specs validadas
-src/pdfstamp/core/pdf_processor.py  lê PDF, aplica estampas, grava (StampOptions)
-src/pdfstamp/core/geometry.py    fixa / aleatória / ancorada → coordenadas
-src/pdfstamp/core/text_stamp.py  overlay de texto (reportlab)
-src/pdfstamp/core/image_stamp.py overlay de imagem + validação anti-XXE
-src/pdfstamp/core/metadata.py    --metadata CHAVE=VALOR
-src/pdfstamp/core/templating.py  (T02) {variavel} seguro, sem str.format
-src/pdfstamp/core/job.py         (T03) StampJob/run_job: variáveis embutidas e rastreio
-src/pdfstamp/core/presets.py     (T06) classificação TLP
-src/pdfstamp/core/batch.py       (T07) CSV de destinatários, nomes de arquivo, manifesto
+src/pdfstamp/cli.py              argparse → core calls → exit codes
+src/pdfstamp/core/models.py      immutable specs (text, image, position, pages)
+src/pdfstamp/core/config.py      YAML (already loaded) → validated specs
+src/pdfstamp/core/pdf_processor.py  reads PDF, applies stamps, writes (StampOptions)
+src/pdfstamp/core/geometry.py    fixed / random / anchored → coordinates
+src/pdfstamp/core/text_stamp.py  text overlay (reportlab)
+src/pdfstamp/core/image_stamp.py image overlay + anti-XXE validation
+src/pdfstamp/core/metadata.py    --metadata KEY=VALUE
+src/pdfstamp/core/templating.py  (T02) safe {variable}, no str.format
+src/pdfstamp/core/job.py         (T03) StampJob/run_job: embedded variables and tracking
+src/pdfstamp/core/presets.py     (T06) TLP classification
+src/pdfstamp/core/batch.py       (T07) recipient CSV, file names, manifest
 ```

@@ -1,31 +1,31 @@
 # pdfstamp
 
-CLI para carimbar/estampar arquivos PDF com marcas de texto e imagem.
+CLI for stamping/marking PDF files with text and image marks.
 
 ## Status
 
-Funcionalidades implementadas:
+Implemented features:
 
-- estampagem de texto e de imagem (PNG, JPG ou SVG) em uma página, numa lista
-  de páginas ou em todas;
-- posição fixa, aleatória (com várias cópias por página, `--count`) ou
-  ancorada num canto da página;
-- combinação de várias estampas numa mesma execução (`combine` + YAML);
-- variáveis no texto e nos metadados (`{nome}`, `{page}`, `{doc_id}`…);
-- rastreabilidade: metadados customizados (`--metadata`), ID único por cópia
-  (`--doc-id`) e metadados de rastreio (`--trace`);
-- rótulos de classificação TLP 2.0 (`--classification`);
-- geração em lote: uma cópia personalizada e rastreável por destinatário de
-  um CSV, com manifesto (`batch`).
+- text and image stamping (PNG, JPG or SVG) on a single page, on a list of
+  pages, or on all pages;
+- fixed position, random position (with several copies per page, `--count`) or
+  anchored to a page corner;
+- combining several stamps in one run (`combine` + YAML);
+- variables in text and metadata (`{nome}`, `{page}`, `{doc_id}`…);
+- traceability: custom metadata (`--metadata`), a unique ID per copy
+  (`--doc-id`) and tracking metadata (`--trace`);
+- TLP 2.0 classification labels (`--classification`);
+- batch generation: one personalized, traceable copy per recipient from a
+  CSV, with a manifest (`batch`).
 
-## Instalação (desenvolvimento)
+## Installation (development)
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
-## Uso
+## Usage
 
 ```bash
 pdfstamp text --input entrada.pdf --output saida.pdf --text "CONFIDENCIAL" --pages all
@@ -47,29 +47,28 @@ pdfstamp batch --input aula.pdf --recipients alunos.csv --config estampas.yaml \
   --output-dir copias --classification tlp-red
 ```
 
-Por padrão, uma imagem sem `--width`/`--height` explícitos usa seu tamanho
-natural, limitado a 150 pontos no maior lado (preservando proporção), para
-que uma foto de alta resolução não domine a página.
+By default, an image without explicit `--width`/`--height` uses its natural
+size, capped at 150 points on the longest side (preserving aspect ratio), so a
+high-resolution photo does not dominate the page.
 
-Posições são medidas a partir do canto inferior esquerdo da área visível da
-página (CropBox), considerando o `/Rotate`: "canto superior direito" é o que o
-leitor vê. A página em si não é alterada (rotação, links e formulários ficam
-intactos); só a estampa é girada para acompanhá-la. O arquivo de saída
-nunca pode ser o próprio arquivo de entrada.
+Positions are measured from the bottom-left corner of the page's visible area
+(CropBox), taking `/Rotate` into account: "top-right corner" means what the
+reader sees. The page itself is not modified (rotation, links and forms stay
+intact); only the stamp is rotated to follow it. The output file may never be
+the input file itself.
 
-Os caminhos de `--input`/`--output`/`--image`/`--config` são resolvidos
-relativos ao diretório atual e não podem apontar para fora dele (proteção
-contra path traversal) — rode o comando a partir da pasta onde estão os
-arquivos.
+The paths given to `--input`/`--output`/`--image`/`--config` are resolved
+relative to the current directory and may not point outside it (path traversal
+protection) — run the command from the folder where the files live.
 
-Veja `pdfstamp text --help`, `pdfstamp image --help`, `pdfstamp combine
---help` e `pdfstamp batch --help` para todas as opções.
+See `pdfstamp text --help`, `pdfstamp image --help`, `pdfstamp combine
+--help` and `pdfstamp batch --help` for all options.
 
-### Combinando várias estampas (`combine`)
+### Combining several stamps (`combine`)
 
-Para aplicar várias estampas de texto e/ou imagem — cada uma com sua própria
-seleção de páginas e seu próprio tipo de posição (fixa ou aleatória) — numa
-única execução, descreva-as em um arquivo YAML:
+To apply several text and/or image stamps — each with its own page selection
+and its own position type (fixed or random) — in a single run, describe them in
+a YAML file:
 
 ```yaml
 stamps:
@@ -79,53 +78,54 @@ stamps:
     position: { mode: fixed, x: 300, y: 750 }
     opacity: 0.6
   - type: image
-    image: logo.png # resolvido relativo ao diretório atual, como --image
+    image: logo.png # resolved relative to the current directory, like --image
     pages: "1,3"
     position: { mode: random, seed: 5 }
     width: 80
 ```
 
-e rode `pdfstamp combine --input entrada.pdf --output saida.pdf --config
-estampas.yaml`. O arquivo é sempre lido com `yaml.safe_load` (nunca
-`yaml.load`) e limitado a 1 MiB.
+and run `pdfstamp combine --input entrada.pdf --output saida.pdf --config
+estampas.yaml`. The file is always read with `yaml.safe_load` (never
+`yaml.load`) and is limited to 1 MiB.
 
-Chaves aceitas em cada estampa:
+Keys accepted in each stamp:
 
-| Chave | Tipo | Estampas | Padrão |
+| Key | Type | Stamps | Default |
 |---|---|---|---|
-| `type` | `text` ou `image` | todas | obrigatória |
-| `text` | string (aceita `{variaveis}`) | texto | obrigatória |
-| `image` | caminho | imagem | obrigatória |
-| `pages` | `"all"`, `"1,3"`, `"2-5"` | todas | `all` |
-| `position` | ver abaixo | todas | `{mode: fixed, x: 36, y: 36}` |
-| `count` | inteiro 1–100 (acima de 1 exige `mode: random`) | todas | `1` |
-| `opacity` | 0.0–1.0 | todas | 0.5 (texto), 1.0 (imagem) |
-| `rotation` | graus | todas | `0` |
-| `font_name`, `font_size` | uma das 14 fontes padrão do PDF, pontos | texto | `Helvetica`, `24` |
-| `color`, `background` | `[r, g, b]` entre 0.0 e 1.0 | texto | cinza, sem fundo |
-| `width`, `height` | pontos | imagem | tamanho natural (máx. 150) |
+| `type` | `text` or `image` | all | required |
+| `text` | string (accepts `{variaveis}`) | text | required |
+| `image` | path | image | required |
+| `pages` | `"all"`, `"1,3"`, `"2-5"` | all | `all` |
+| `position` | see below | all | `{mode: fixed, x: 36, y: 36}` |
+| `count` | integer 1–100 (above 1 requires `mode: random`) | all | `1` |
+| `opacity` | 0.0–1.0 | all | 0.5 (text), 1.0 (image) |
+| `rotation` | degrees | all | `0` |
+| `font_name`, `font_size` | one of the 14 PDF standard fonts, points | text | `Helvetica`, `24` |
+| `color`, `background` | `[r, g, b]` between 0.0 and 1.0 | text | gray, no background |
+| `width`, `height` | points | image | natural size (max 150) |
 
-Posições:
+Positions:
 
 ```yaml
-position: { mode: fixed, x: 300, y: 750 }            # ponto fixo, em pontos
-position: { mode: random, margin: 36, seed: 7 }      # sorteada; seed é opcional
+position: { mode: fixed, x: 300, y: 750 }            # fixed point, in points
+position: { mode: random, margin: 36, seed: 7 }      # random; seed is optional
 position: { mode: anchor, anchor: top-right, margin: 18 }
 ```
 
-Na posição aleatória, a estampa inteira (já rotacionada) fica dentro da
-margem; se ela não couber, o comando falha com código 2 em vez de cortá-la.
+With a random position, the whole stamp (already rotated) stays inside the
+margin; if it does not fit, the command fails with exit code 2 instead of
+clipping it.
 
-Âncoras: `top-left`, `top-center`, `top-right`, `center-left`, `center`,
-`center-right`, `bottom-left`, `bottom-center`, `bottom-right`. A caixa da
-estampa (sem rotação) fica encostada na âncora, respeitando a margem, qualquer
-que seja o tamanho da página.
+Anchors: `top-left`, `top-center`, `top-right`, `center-left`, `center`,
+`center-right`, `bottom-left`, `bottom-center`, `bottom-right`. The stamp's
+bounding box (unrotated) is flush against the anchor, respecting the margin,
+regardless of the page size.
 
-### Variáveis (`--var`)
+### Variables (`--var`)
 
-Textos de estampa e valores de `--metadata` são templates: `{nome}` é
-substituído pelo valor da variável `nome`. Disponível em `text`, `image`,
-`combine` e `batch`.
+Stamp texts and `--metadata` values are templates: `{nome}` is replaced by the
+value of the variable `nome`. Available in `text`, `image`, `combine` and
+`batch`.
 
 ```bash
 pdfstamp text --input entrada.pdf --output saida.pdf \
@@ -134,69 +134,69 @@ pdfstamp text --input entrada.pdf --output saida.pdf \
   --metadata Destinatario={email}
 ```
 
-Variáveis embutidas (os nomes são reservados):
+Built-in variables (these names are reserved):
 
-| Variável | Valor |
+| Variable | Value |
 |---|---|
-| `{page}`, `{page_count}` | página atual e total (só no texto das estampas) |
-| `{doc_id}` | ID único desta cópia |
-| `{date}`, `{datetime}` | data (`AAAA-MM-DD`) e data/hora local da execução |
-| `{row}` | número da linha do CSV (só no `batch`) |
+| `{page}`, `{page_count}` | current page and total (only in stamp text) |
+| `{doc_id}` | unique ID of this copy |
+| `{date}`, `{datetime}` | date (`YYYY-MM-DD`) and local date/time of the run |
+| `{row}` | CSV row number (only in `batch`) |
 
-Use `{{` e `}}` para chaves literais.
+Use `{{` and `}}` for literal braces.
 
-As 14 fontes padrão do PDF cobrem o conjunto Windows-1252 (acentos do
-português, `ç`, `ñ`, `€`…). Um texto com caracteres fora dele (`Ł`, `张`,
-emojis) é rejeitado com código 2, em vez de sair como "■" — importante quando o
-texto identifica o destinatário. Variável desconhecida, chave solta ou
-sintaxe como `{a.b}`/`{a:>10}` é erro (código 2), detectado **antes** de
-gravar qualquer arquivo.
+The 14 PDF standard fonts cover the Windows-1252 character set (Portuguese
+accents, `ç`, `ñ`, `€`…). Text containing characters outside it (`Ł`, `张`,
+emoji) is rejected with exit code 2 instead of rendering as "■" — important
+when the text identifies the recipient. An unknown variable, a stray brace, or
+syntax like `{a.b}`/`{a:>10}` is an error (exit code 2), detected **before**
+any file is written.
 
-### Várias cópias por página (`--count`)
+### Several copies per page (`--count`)
 
-`--count N` (ou `count: N` no YAML) estampa N cópias em posições sorteadas
-independentes em cada página, o que dificulta apagar a marca. Exige
-`--random`; o limite é 100.
+`--count N` (or `count: N` in YAML) stamps N copies at independently drawn
+positions on each page, which makes the mark harder to remove. Requires
+`--random`; the limit is 100.
 
 ```bash
 pdfstamp text --input entrada.pdf --output saida.pdf --text "{nome}" --var nome=Ana \
   --random --count 6 --font-size 9 --opacity 0.2
 ```
 
-### Fundo no texto (`--background`)
+### Text background (`--background`)
 
-`--background r,g,b` (ou `background: [r, g, b]` no YAML) desenha um
-retângulo atrás do texto, útil para rótulos legíveis sobre qualquer conteúdo.
+`--background r,g,b` (or `background: [r, g, b]` in YAML) draws a rectangle
+behind the text, useful for labels that stay legible over any content.
 
-### ID da cópia e rastreio (`--doc-id`, `--trace`)
+### Copy ID and tracking (`--doc-id`, `--trace`)
 
-Toda execução tem um `doc_id` (aleatório, ou o valor de `--doc-id`, com letras,
-dígitos, `.`, `_` e `-`), disponível como `{doc_id}`. Com `--trace`, o PDF
-recebe os metadados:
+Every run has a `doc_id` (random, or the value of `--doc-id`, using letters,
+digits, `.`, `_` and `-`), available as `{doc_id}`. With `--trace`, the PDF
+receives these metadata fields:
 
-| Metadado | Conteúdo |
+| Metadata | Content |
 |---|---|
-| `PdfStampDocID` | o `doc_id` |
-| `PdfStampCreatedAt` | data/hora UTC (`2026-01-31T12:00:00Z`) |
-| `PdfStampSourceSHA256` | SHA-256 do PDF de entrada |
-| `PdfStampVersion` | versão do pdfstamp |
+| `PdfStampDocID` | the `doc_id` |
+| `PdfStampCreatedAt` | UTC date/time (`2026-01-31T12:00:00Z`) |
+| `PdfStampSourceSHA256` | SHA-256 of the input PDF |
+| `PdfStampVersion` | pdfstamp version |
 
-Colocar o `{doc_id}` também no texto visível permite identificar a cópia
-mesmo se alguém apagar os metadados.
+Putting `{doc_id}` in the visible text as well lets you identify the copy even
+if someone strips the metadata.
 
-### Classificação TLP (`--classification`)
+### TLP classification (`--classification`)
 
 `--classification {tlp-red,tlp-amber-strict,tlp-amber,tlp-green,tlp-clear}`
-aplica o rótulo TLP 2.0 oficial (texto colorido sobre fundo preto, cores do
-FIRST) no canto superior direito de todas as páginas, por cima das demais
-estampas, e grava o metadado `Classification` (ex.: `TLP:RED`). Disponível em
-`text`, `image`, `combine` e `batch`.
+applies the official TLP 2.0 label (colored text on a black background, FIRST
+colors) to the top-right corner of all pages, on top of the other stamps, and
+writes the `Classification` metadata field (e.g. `TLP:RED`). Available in
+`text`, `image`, `combine` and `batch`.
 
-### Lote por CSV (`batch`)
+### CSV batch (`batch`)
 
-Gera uma cópia personalizada e rastreável por destinatário. Exemplo: o CSV
-`alunos.csv` (UTF-8, com cabeçalho; delimitador `,`, `;` ou tab detectado
-automaticamente ou definido com `--delimiter`)
+Generates one personalized, traceable copy per recipient. Example: the CSV
+`alunos.csv` (UTF-8, with a header; the delimiter `,`, `;` or tab is detected
+automatically, or set with `--delimiter`)
 
 ```csv
 AREA;GERENTE;E-mail
@@ -204,7 +204,7 @@ Seguranca;Ana Souza;ana@example.com
 TI;José Ñandú;jose@example.com
 ```
 
-com o `estampas.yaml`
+with the `estampas.yaml`
 
 ```yaml
 stamps:
@@ -220,7 +220,7 @@ stamps:
     position: { mode: anchor, anchor: bottom-center, margin: 18 }
 ```
 
-e o comando
+and the command
 
 ```bash
 pdfstamp batch --input aula.pdf --recipients alunos.csv --config estampas.yaml \
@@ -228,134 +228,132 @@ pdfstamp batch --input aula.pdf --recipients alunos.csv --config estampas.yaml \
   --classification tlp-red --metadata Destinatario={e_mail}
 ```
 
-produz `copias/1_Ana_Souza.pdf`, `copias/2_Jose_Nandu.pdf` e
-`copias/manifest.csv`, e imprime em stdout o caminho de cada PDF gerado (ao
-final do lote).
+produces `copias/1_Ana_Souza.pdf`, `copias/2_Jose_Nandu.pdf` and
+`copias/manifest.csv`, and prints the path of each generated PDF to stdout (at
+the end of the batch).
 
-- **Colunas viram variáveis**: cabeçalhos são normalizados (sem acentos,
-  minúsculos, outros caracteres viram `_`): `GERENTE` → `{gerente}`,
+- **Columns become variables**: headers are normalized (accents removed,
+  lowercased, other characters become `_`): `GERENTE` → `{gerente}`,
   `E-mail` → `{e_mail}`.
-- **Nome dos arquivos**: `--filename` (padrão `{row}_{doc_id}.pdf`) aceita
-  colunas, `--var`, `{row}` e `{doc_id}`; cada valor é reduzido a
-  `[A-Za-z0-9_-]` (`../../etc` → `etc`), e o resultado não pode sair de
-  `--output-dir` nem se repetir.
-- **Rastreio sempre ligado**: cada cópia tem um `doc_id` próprio e os
-  metadados de `--trace`.
-- **Manifesto** (`--manifest`, padrão `<output-dir>/manifest.csv`): uma linha
-  por cópia com `row`, `doc_id`, `output_file`, `output_sha256`,
-  `source_sha256`, `created_at` e as colunas do destinatário. Células que
-  começam com `=`, `+`, `-` ou `@` recebem `'` na frente, para não virarem
-  fórmulas numa planilha. Guarde-o em local seguro: é ele que liga um
-  `doc_id` vazado ao destinatário.
-- **Tudo ou nada**: CSV, templates, textos que ficariam vazios em alguma linha e
-  nomes de arquivo são validados antes de estampar; as cópias são geradas num
-  diretório temporário e só publicadas (junto com o manifesto) se todas
-  derem certo. Em qualquer falha (inclusive Ctrl+C), nenhum PDF novo aparece,
-  PDFs com o mesmo nome que já existiam são restaurados e um manifesto anterior
-  fica intacto. Destino sem permissão de escrita é detectado antes de começar.
-- **Nada é sobrescrito por engano**: nenhuma cópia ou manifesto pode cair sobre
-  o PDF de entrada, o CSV, o YAML, as imagens ou o `--log-file` — nem com
-  diferença só de maiúsculas/minúsculas (macOS e Windows não as diferenciam).
-- **Limites**: CSV de até 10 MiB, 10 000 linhas, 256 colunas e 1000 caracteres
-  por campo, sem caracteres de controle.
-- **Permissões**: `--output-dir` é criado com `0o700` se não existir; PDFs e
-  manifesto são gravados com `0o600`.
+- **File names**: `--filename` (default `{row}_{doc_id}.pdf`) accepts columns,
+  `--var`, `{row}` and `{doc_id}`; each value is reduced to `[A-Za-z0-9_-]`
+  (`../../etc` → `etc`), and the result may not escape `--output-dir` or repeat
+  itself.
+- **Tracking is always on**: each copy has its own `doc_id` and the metadata
+  from `--trace`.
+- **Manifest** (`--manifest`, default `<output-dir>/manifest.csv`): one row per
+  copy with `row`, `doc_id`, `output_file`, `output_sha256`, `source_sha256`,
+  `created_at` and the recipient's columns. Cells starting with `=`, `+`, `-`
+  or `@` get a leading `'` so they do not turn into formulas in a spreadsheet.
+  Store it somewhere safe: it is what links a leaked `doc_id` to a recipient.
+- **All or nothing**: the CSV, templates, texts that would end up empty on some
+  row, and file names are all validated before stamping; copies are generated
+  in a temporary directory and only published (together with the manifest) if
+  every one of them succeeds. On any failure (including Ctrl+C), no new PDF
+  appears, PDFs that already existed under the same name are restored, and a
+  previous manifest stays intact. A destination without write permission is
+  detected before starting.
+- **Nothing is overwritten by accident**: no copy or manifest may land on the
+  input PDF, the CSV, the YAML, the images, or the `--log-file` — not even
+  differing only in letter case (macOS and Windows do not distinguish it).
+- **Limits**: CSV up to 10 MiB, 10,000 rows, 256 columns and 1000 characters
+  per field, with no control characters.
+- **Permissions**: `--output-dir` is created with `0o700` if it does not exist;
+  PDFs and the manifest are written with `0o600`.
 
-### Metadados de rastreabilidade (`--metadata`)
+### Traceability metadata (`--metadata`)
 
-Disponível em `text`, `image` e `combine`. `--metadata CHAVE=VALOR`
-(repetível) mescla campos customizados aos metadados do PDF de saída, sem
-apagar os já existentes — útil para registrar quem/quando/por que um
-documento foi carimbado:
+Available in `text`, `image` and `combine`. `--metadata KEY=VALUE` (repeatable)
+merges custom fields into the output PDF's metadata without erasing the existing
+ones — useful for recording who/when/why a document was stamped:
 
 ```bash
 pdfstamp text --input entrada.pdf --output saida.pdf --text "APROVADO" \
   --metadata AuditID=REQ-2024-001 --metadata StampedBy=spacial
 ```
 
-Chaves aceitam letras, dígitos, `_` e `-` (começando com uma letra, até 100
-caracteres); valores vão até 1000 caracteres e não podem conter caracteres
-de controle. Chaves repetidas são rejeitadas, assim como as que o próprio
-pdfstamp grava (`PdfStamp*` e `Classification`), para que um rastro de
-auditoria não possa ser forjado.
+Keys accept letters, digits, `_` and `-` (starting with a letter, up to 100
+characters); values are up to 1000 characters and may not contain control
+characters. Repeated keys are rejected, as are the ones pdfstamp itself writes
+(`PdfStamp*` and `Classification`), so an audit trail cannot be forged.
 
-### PDFs protegidos por senha (`--password`)
+### Password-protected PDFs (`--password`)
 
-Disponível em `text`, `image`, `combine` e `batch`. O PDF de entrada é
-descriptografado em memória (a senha não é escrita em lugar nenhum: nem em
-log, nem em stderr, nem no arquivo de auditoria).
+Available in `text`, `image`, `combine` and `batch`. The input PDF is decrypted
+in memory (the password is never written anywhere: not in logs, not in stderr,
+not in the audit file).
 
 ```bash
-# literal (visível no histórico do shell: evite em ambientes compartilhados)
+# literal (visible in shell history: avoid in shared environments)
 pdfstamp text --input protegido.pdf --output saida.pdf --text "X" --password "senha123"
 
-# variável de ambiente (recomendado)
+# environment variable (recommended)
 export PDF_PASSWORD='senha123'
 pdfstamp text --input protegido.pdf --output saida.pdf --text "X" --password env:PDF_PASSWORD
 
-# arquivo (somente a 1ª linha; caminho relativo ao CWD, sem sair dele)
+# file (only the 1st line; path relative to the CWD, without leaving it)
 pdfstamp text --input protegido.pdf --output saida.pdf --text "X" --password file:.se/senha.txt
 ```
 
-- Prefixos reservados `env:` e `file:`: para uma senha literal que comece com
-  um deles, use `file:` ou `env:` de qualquer forma (o prefixo não tem escape).
-- Se o PDF exigir senha e nenhuma for informada, a mensagem diz para usar
-  `--password` e o código de saída é `2` (erro de uso); senha incorreta
-  também é `2`. Uma senha por execução (no `batch`, vale para todos os
-  documentos do lote).
-- Se o PDF exigir apenas senha de dono ("permissões"), o pdfstamp abre com a
-  senha de usuário vazia e remove a proteção.
+- Reserved prefixes `env:` and `file:`: for a literal password that starts with
+  one of them, use `file:` or `env:` anyway (the prefix has no escape).
+- If the PDF requires a password and none is given, the message tells you to use
+  `--password` and the exit code is `2` (usage error); a wrong password is also
+  `2`. One password per run (in `batch`, it applies to every document in the
+  batch).
+- If the PDF requires only an owner password ("permissions"), pdfstamp opens it
+  with an empty user password and removes the protection.
 
-### Saída protegida por senha (`--protect`)
+### Password-protected output (`--protect`)
 
-O PDF **de saída** pode ser criptografado com AES-256 (`pypdf` +
-`cryptography`): senha de abertura (usuário) e/ou senha de admin (dono).
-Combina com `--password` para abrir o documento, trocar a senha e regravar
-protegido.
+The **output** PDF can be encrypted with AES-256 (`pypdf` +
+`cryptography`): an opening (user) password and/or an admin (owner) password.
+Combines with `--password` to open the document, change the password and write
+it back protected.
 
 ```bash
-# senha de abertura aleatória sorteada pelo pdfstamp (padrão)
+# random opening password drawn by pdfstamp (default)
 pdfstamp text --input doc.pdf --output saida.pdf --text "X" --protect
 
-# abertura com senha própria + admin aleatória; sem senha de admin
+# opening with your own password + random admin; no admin password
 pdfstamp text --input doc.pdf --output saida.pdf --text "X" \
   --protect --protect-password env:MINHA_SENHA --no-owner-password
 
-# abrir PDF protegido e trocar as senhas (T12 + T13)
+# open a protected PDF and change the passwords (T12 + T13)
 pdfstamp text --input protegido.pdf --output novo.pdf --text "X" \
   --password env:ANTIGA --protect
 ```
 
-- Senhas fornecidas aceitam os mesmos prefixos `env:`/`file:` de `--password`.
-  Uma senha de admin própria também pode vir em `--owner-password`.
-- Toda execução com `--protect` imprime no stdout uma tabela
-  `documento | senha de abertura | senha de admin` **apenas com as senhas
-  sorteadas pelo pdfstamp** — as fornecidas por você não são repetidas.
-  Auditoria e manifesto registram somente o booleano `protected`.
-- Sem senha de admin explícita, o pdfstamp gera uma (o documento continua
-  administrável); use `--no-owner-password` para abrir mão disso.
+- Supplied passwords accept the same `env:`/`file:` prefixes as `--password`.
+  Your own admin password may also come from `--owner-password`.
+- Every run with `--protect` prints a table
+  `document | opening password | admin password` to stdout containing **only
+  the passwords drawn by pdfstamp** — the ones you supplied are not repeated.
+  Audit logs and the manifest record only the boolean `protected`.
+- Without an explicit admin password, pdfstamp generates one (the document stays
+  administrable); use `--no-owner-password` to give that up.
 
-### Listas e padrões de senhas (`--password-config`)
+### Password lists and patterns (`--password-config`)
 
-Um YAML em `--password-config` define listas literais e/ou padrões por
-documento, com `defaults` (tamanho, alfabetos, `separate_by`):
+A YAML file passed to `--password-config` defines literal lists and/or patterns
+per document, with `defaults` (length, alphabets, `separate_by`):
 
 ```yaml
 defaults:
   user: true
   owner: true
   length: 12
-passwords:            # lista literal: cada PDF recebe a próxima senha
+passwords:            # literal list: each PDF gets the next password
   user: [abc12345, def67890]
 patterns:             # placeholders {seq}, {doc}, {password}
   owner: "ADM-{seq}-{password}"
 ```
 
-- Padrões vazios viram lista literal; lista literal e padrão para o mesmo
-  tipo são mesclados na mesma ordem (senhas válidas consomem posição,
-  inválidas falham com exit 2 ao serem consumidas).
-- No `batch`, `columns:` no YAML ou `--password-from-csv <col>` usa uma
-  coluna do CSV como lista de senhas de abertura por linha.
+- Empty patterns become a literal list; a literal list and a pattern for the
+  same type are merged in the same order (valid passwords consume a position,
+  invalid ones fail with exit 2 when consumed).
+- In `batch`, `columns:` in the YAML or `--password-from-csv <col>` uses a CSV
+  column as a list of per-row opening passwords.
 
 ```bash
 pdfstamp batch --csv lista.csv --template tpl.pdf --output-dir saida/ \
@@ -363,49 +361,50 @@ pdfstamp batch --csv lista.csv --template tpl.pdf --output-dir saida/ \
   --password-list saida/senhas.csv
 ```
 
-- `--password-list <arquivo>` grava um CSV completo (`file,doc_id,
-  user_password,owner_password`) com **todas** as senhas reais — é o canal de
-  entrega para outro processo consumir (nunca é registrado em log).
-- Em `batch`, `--protect` criptografa todos os PDFs do lote; a tabela de
-  senhas sai no stdout e o manifesto ganha a coluna `protected`.
-- Senha com menos de 8 caracteres, YAML inválido ou lista esgotada são erros
-  de uso (exit 2).
+- `--password-list <file>` writes a complete CSV (`file,doc_id,
+  user_password,owner_password`) with **all** the real passwords — it is the
+  delivery channel for another process to consume (it is never logged).
+- In `batch`, `--protect` encrypts every PDF in the batch; the password table
+  goes to stdout and the manifest gains a `protected` column.
+- A password shorter than 8 characters, invalid YAML, or an exhausted list are
+  usage errors (exit 2).
 
-### JavaScript na abertura (`--open-js`)
+### JavaScript on open (`--open-js`)
 
-`--open-js=DOMINIO` grava no PDF finalizado (depois da estampagem e da
-criptografia) uma ação de abertura que roda JavaScript no visualizador e tenta
-abrir uma conexão com o domínio — o efeito observável é a **resolução DNS**
-(o DOM de JS dos visualizadores PDF não tem HTTP/fetch; abrir a conexão já
-resolve o nome). Útil como telemetria de abertura em redes fechadas.
+`--open-js=DOMAIN` writes an open action into the finished PDF (after stamping
+and encryption) that runs JavaScript in the viewer and tries to open a
+connection to the domain — the observable effect is the **DNS resolution** (the
+PDF viewers' JS DOM has no HTTP/fetch; opening the connection already resolves
+the name). Useful as open-telemetry on closed networks.
 
 ```bash
-# domínio fixo
+# fixed domain
 pdfstamp text --input doc.pdf --output out.pdf --text "CONFIDENCIAL" \
   --open-js=coletor.example.com
 
-# um subdomínio por cópia ({doc_id} vira o ID único da cópia)
+# one subdomain per copy ({doc_id} becomes the copy's unique ID)
 pdfstamp batch --csv lista.csv --template tpl.pdf --output-dir saida/ \
   --open-js=doc-{doc_id}.coletor.example.com
 ```
 
-- O domínio é validado com rigor (rótulos DNS, sem espaços/pontuação de URL/
-  escapes); qualquer tentativa de injetar código é rejeitada com exit 2 **sem
-  gravar arquivo**. O `{doc_id}` expandido é revalidado antes de montar o JS.
-- `{doc_id}` aparece exatamente uma vez, como rótulo inteiro ou sufixo
-  (`doc-{doc_id}.exemplo.com`); no `batch` cada cópia resolve um subdomínio
-  próprio.
-- O `--open-js` roda depois do `--protect`: o PDF continua protegido e a ação
-  sobrevive à recriptografia.
-- Em `batch`, falha de injeção em uma cópia não derruba o lote (manifesto
-  registra `open_js=false`); `--open-js-strict` aborta com exit 1 nesses casos.
-- O domínio **nunca** aparece no stdout nem no manifesto (só em log INFO).
-- Rodar JS na abertura depende do visualizador (o Adobe Reader pergunta;
-  muitos bloqueiam JS silenciosamente). É uma funcionalidade de coleta
-  subjetiva a esse comportamento — e por isso também é um vetor a considerar:
-  só use onde a política do documento permitir.
+- The domain is validated strictly (DNS labels, no spaces/URL punctuation/
+  escapes); any attempt to inject code is rejected with exit 2 **without
+  writing a file**. The expanded `{doc_id}` is revalidated before the JS is
+  assembled.
+- `{doc_id}` appears exactly once, as a whole label or a suffix
+  (`doc-{doc_id}.exemplo.com`); in `batch` each copy resolves its own subdomain.
+- `--open-js` runs after `--protect`: the PDF stays protected and the action
+  survives re-encryption.
+- In `batch`, an injection failure on one copy does not bring down the batch
+  (the manifest records `open_js=false`); `--open-js-strict` aborts with exit 1
+  in those cases.
+- The domain **never** appears in stdout or in the manifest (only in INFO logs).
+- Running JS on open depends on the viewer (Adobe Reader prompts; many block JS
+  silently). It is a collection feature subject to that behavior — which is
+  also why it is an attack vector to weigh: only use it where the document's
+  policy allows.
 
-## Desenvolvimento
+## Development
 
 ```bash
 pytest --cov=pdfstamp --cov-fail-under=85
@@ -415,10 +414,10 @@ bandit -r src -q
 pip-audit
 ```
 
-Consulte [docs/agents.md](docs/agents.md) para as convenções completas do repositório e
-[AGENTS.md](AGENTS.md) / [docs/handoff/](docs/handoff/README.md) para o
-protocolo de handoff entre agentes (tarefas, decisões de design e status).
+See [docs/agents.md](docs/agents.md) for the repository's full conventions and
+[AGENTS.md](AGENTS.md) / [docs/handoff/](docs/handoff/README.md) for the
+handoff protocol between agents (tasks, design decisions and status).
 
-## Licença
+## License
 
-Este projeto é distribuído sob a licença [GPL-3.0-only](LICENSE).
+This project is distributed under the [GPL-3.0-only](LICENSE) license.

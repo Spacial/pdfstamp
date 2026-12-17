@@ -1,41 +1,43 @@
-# T10 — Correções da segunda rodada de revisão
+# T10 — Fixes from the second review round
 
-- **Estado**: concluída
-- **Depende de**: T09
-- **Decisões**: D13, D14 (nova)
-- **Funcionalidade**: 1–5 (robustez)
+- **Status**: done
+- **Depends on**: T09
+- **Decisions**: D13, D14 (new)
+- **Feature**: 1–5 (robustness)
 
-## Objetivo
-A segunda rodada do revisor confirmou 14/16 correções da T09 e achou 2 parciais
-(R01, R13) e regressões introduzidas pela própria T09. Corrigir todas, com teste.
+## Goal
+The reviewer's second round confirmed 14/16 of T09's fixes and found 2 partial
+ones (R01, R13) plus regressions introduced by T09 itself. Fix them all, with a
+test.
 
-## Achados
-- [x] N1 (média-alta, regressão R09) `transfer_rotation_to_content` não move `/Annots`:
-      links/formulários ficam fora do lugar em páginas com `/Rotate`. → não alterar a
-      página; aplicar a rotação ao overlay (D14).
-- [x] N2 (média-alta, regressão R13) `csv.Sniffer` só no cabeçalho prefere `,`:
-      `E-mail;Nome, Sobrenome;Cargo` (Excel pt-BR) é lido com o delimitador errado.
-      → escolher o delimitador que dá o maior número consistente de campos nas
-      primeiras linhas.
-- [x] N3 (média, regressão D13) Rollback apaga PDF pré-existente sobrescrito por
-      `os.replace`; diretório do manifesto sem permissão de escrita só falha no fim.
-      → fazer backup dos destinos em staging e restaurar; checar escrita no plano.
-- [x] N4 (baixa-média, resto de R01) Hardlink entrada/saída no modo simples trunca a
-      entrada. → `os.path.samefile` + gravação via temporário e `os.replace`.
-- [x] N5 (baixa-média, resto de R01) NFC vs NFD (APFS) passam na comparação.
-      → normalizar Unicode em `path_identity_key`.
-- [x] N6 (baixa) Lote que falha deixa diretórios intermediários criados.
-- [x] N7 (baixa) Ctrl+C durante a publicação deixa publicação parcial.
-      → rollback com `except BaseException`.
+## Findings
+- [x] N1 (medium-high, regression of R09) `transfer_rotation_to_content` does not move
+      `/Annots`: links/forms end up misplaced on pages with `/Rotate`. → do not modify
+      the page; apply the rotation to the overlay (D14).
+- [x] N2 (medium-high, regression of R13) `csv.Sniffer` on the header only prefers `,`:
+      `E-mail;Nome, Sobrenome;Cargo` (pt-BR Excel) is read with the wrong delimiter.
+      → pick the delimiter yielding the largest consistent field count in the first
+      lines.
+- [x] N3 (medium, regression of D13) Rollback deletes a pre-existing PDF overwritten by
+      `os.replace`; an output directory without write permission only fails at the end.
+      → back up the destinations in staging and restore them; check writability in the
+      plan.
+- [x] N4 (low-medium, remainder of R01) An input/output hardlink in simple mode truncates
+      the input. → `os.path.samefile` + writing via a temporary file and `os.replace`.
+- [x] N5 (low-medium, remainder of R01) NFC vs NFD (APFS) pass the comparison.
+      → normalize Unicode in `path_identity_key`.
+- [x] N6 (low) A failing batch leaves the intermediate directories it created.
+- [x] N7 (low) Ctrl+C during publishing leaves a partial publication.
+      → roll back with `except BaseException`.
 
 ## Log
-- 2026-09-24 — Claude Opus 5.5 — N1: `_page_frame` gira/translada o overlay
-  (`merge_transformed_page`) sem tocar na página; testado para 90/180/270 com link
-  preservado e conferido visualmente no Quick Look (`sips` ignora /Rotate — não use
-  para checar rotação). N2: `detect_delimiter` escolhe o candidato com maior
-  número consistente de campos nas 20 primeiras linhas (sem Sniffer). N3/N6/N7:
-  `_publish` com backup em `staging/anteriores`, rollback em BaseException,
-  `_staging_directory` (contextmanager), `ensure_private_directory` devolve os
-  diretórios criados, checagem de escrita no plano. N4/N5: `refers_to_same_file`
-  (identidade NFD+casefold ou `samefile`) e `_write_pdf` via
-  `write_private_file_atomically`. 645 testes, cobertura 99%, batch/security 100%.
+- 2026-09-24 — Claude Opus 5.5 — N1: `_page_frame` rotates/translates the overlay
+  (`merge_transformed_page`) without touching the page; tested for 90/180/270 with the
+  link preserved and checked visually in Quick Look (`sips` ignores /Rotate — do not use
+  it to check rotation). N2: `detect_delimiter` picks the candidate with the largest
+  consistent field count in the first 20 lines (no Sniffer). N3/N6/N7: `_publish` with a
+  backup in `staging/anteriores`, rollback on BaseException, `_staging_directory`
+  (contextmanager), `ensure_private_directory` returns the directories it created,
+  writability check in the plan. N4/N5: `refers_to_same_file` (NFD+casefold identity or
+  `samefile`) and `_write_pdf` via `write_private_file_atomically`. 645 tests, 99%
+  coverage, batch/security 100%.

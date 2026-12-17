@@ -1,34 +1,34 @@
-# T08 — README e revisão crítica final
+# T08 — README and final critical review
 
-- **Estado**: concluída
-- **Depende de**: T07
-- **Decisões**: todas
-- **Funcionalidade**: 1–5
+- **Status**: done
+- **Depends on**: T07
+- **Decisions**: all
+- **Features**: 1–5
 
-## Objetivo
-Documentação de usuário completa das funcionalidades novas e uma revisão
-independente e rigorosa (idealmente feita por outro agente) contra o `docs/agents.md`.
+## Goal
+Complete user documentation of the new features, plus a rigorous independent
+review (ideally done by another agent) against `docs/agents.md`.
 
-## Critérios de aceite
-- [x] README com seções: variáveis, `--count`, `--trace`/`--doc-id`,
-      `--classification`, `batch` (com exemplo de CSV e de YAML), `background`/`anchor`.
-- [x] Exemplo completo reproduzindo o caso de uso do `old/` (nome + email
-      repetidos, rótulo TLP:RED, manifesto).
-- [x] Revisão crítica registrada no Log abaixo; todo achado corrigido ou
-      justificado.
-- [x] Verificação completa verde.
+## Acceptance criteria
+- [x] README with sections: variables, `--count`, `--trace`/`--doc-id`,
+      `--classification`, `batch` (with CSV and YAML examples), `background`/`anchor`.
+- [x] Complete example reproducing the `old/` use case (repeated name + email,
+      TLP:RED label, manifest).
+- [x] Critical review recorded in the Log below; every finding fixed or
+      justified.
+- [x] Full verification green.
 
 ## Log
-- 2026-09-24 — Claude Opus 5.5 — README completo (variáveis, --count, --background,
-  âncoras, --doc-id/--trace, --classification, batch com CSV/YAML de exemplo do caso
-  de old/). Revisão visual do lote achou texto aleatório cortado nas bordas → D12.
-  Revisão crítica independente (subagente, somente leitura) em 4 rodadas:
-  1ª → 16 achados (T09); 2ª → 14 confirmados + 7 novos (T10); 3ª → N1–N7 confirmados
-  + 3 novos (T11); 4ª → M1–M3 confirmados, nenhum achado médio/alto restante; o único
-  achado baixo (M4) foi corrigido. Estado final: 651 testes, cobertura 99%,
-  ruff/mypy/bandit/pip-audit limpos.
+- 2026-09-24 — Claude Opus 5.5 — README complete (variables, --count, --background,
+  anchors, --doc-id/--trace, --classification, batch with CSV/YAML examples from the
+  old/ use case). Visual review of the batch found random text clipped at the edges → D12.
+  Independent critical review (read-only subagent) in 4 rounds:
+  1st → 16 findings (T09); 2nd → 14 confirmed + 7 new (T10); 3rd → N1–N7 confirmed
+  + 3 new (T11); 4th → M1–M3 confirmed, no medium/high findings left; the only
+  low finding (M4) was fixed. Final state: 651 tests, 99% coverage,
+  ruff/mypy/bandit/pip-audit clean.
 
-## Pendências conhecidas (fora de escopo, baixa prioridade)
-- Fontes TTF para texto fora do Windows-1252 (hoje rejeitado com erro claro).
-- `pdfstamp/__main__.py` sem cobertura e 3 linhas de `cli.py` (pré-existentes).
-- Lote reprocessa o PDF de entrada por cópia (parse); o SHA-256 já é calculado 1x.
+## Known pending items (out of scope, low priority)
+- TTF fonts for text outside Windows-1252 (today rejected with a clear error).
+- `pdfstamp/__main__.py` without coverage and 3 lines of `cli.py` (pre-existing).
+- The batch re-parses the input PDF per copy; the SHA-256 is already computed only once.

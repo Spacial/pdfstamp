@@ -1,57 +1,67 @@
-# T05 — Fundo de texto e posição ancorada
+# T05 — Background image and page anchors (`--bg`, `--anchor`)
 
-- **Estado**: concluída
-- **Depende de**: T04
-- **Decisões**: D07, D08
-- **Funcionalidade**: pré-requisito de #5
+- **Status**: done
+- **Depends on**: T04
+- **Decisions**: D11
+- **Feature**: #4 and #6
 
-## Objetivo
-Permitir rótulos legíveis (texto sobre retângulo colorido) posicionados em cantos
-da página independentemente do tamanho dela — necessário para o rótulo TLP.
+## Goal
+- `combine` accepts a background image behind the content (`--bg`).
+- Text and image stamps accept a named page anchor (`--anchor`) instead of raw
+  coordinates; manual x/y stays the priority.
 
-## Contrato (interface)
+## Contract (interface)
 ```python
-Anchor = Literal[
-    "top-left",
-    "top-center",
-    "top-right",
-    "center-left",
-    "center",
-    "center-right",
-    "bottom-left",
-    "bottom-center",
-    "bottom-right",
-]
-
-
-@dataclass(frozen=True)
-class AnchoredPosition:
-    anchor: Anchor
-    margin: float = 36.0
-
-
-Position = FixedPosition | RandomPosition | AnchoredPosition
+# core/layout.py
+ANCHORS: dict[str, tuple[float, float]]  # 9 positions (normalized 0..1)
+def anchor_position(name, page_size, bbox, margin) -> tuple[float, float]
+def anchor_from_xy(x, y, tol) -> str | None   # for anchoring in batch
 ```
-- `geometry.resolve_anchor(position, page_size, box_size) -> (centro_x, centro_y)`;
-  erro se a caixa + margem não couber.
-- `TextStampSpec.background_color: RGB | None = None`.
-- `text_stamp.measure_text_box(spec, text) -> (largura, altura)` (inclui padding do fundo).
-- CLI `text`: `--background r,g,b`. YAML: `background: [r,g,b]`,
-  `position: {mode: anchor, anchor: top-right, margin: 18}`.
+- Anchors: `top-left`, `top-center`, `top-right`, `center-left`, `center`,
+  `center-right`, `bottom-left`, `bottom-center`, `bottom-right`.
+- Anchored position accounts for the text/image bbox and the margin (inside
+  margins).
 
-## Arquivos
-- Alterar: `core/models.py`, `core/geometry.py`, `core/text_stamp.py`,
-  `core/image_stamp.py`, `core/pdf_processor.py`, `core/config.py`, `cli.py`.
+`stamp-text` and `stamp-image`:
+- `--anchor NAME` (default: manual x/y when given; otherwise `bottom-right`).
+- With `--anchor`, ignore x/y; with both, exit code 2
+  (`--anchor and -x/-y are mutually exclusive`).
+- Invalid anchor → exit code 2 with the list of valid names.
 
-## Critérios de aceite
-- [x] Cada uma das 9 âncoras posiciona a caixa dentro da margem (teste parametrizado).
-- [x] Âncora com caixa maior que a página → `UsageError`.
-- [x] Fundo é desenhado atrás do texto (operador `re` no overlay antes do texto).
-- [x] `anchor` inválido no YAML → exit 2.
-- [x] Posições fixas/aleatórias continuam idênticas.
+`combine`:
+- `--bg IMAGE` — a raster image covering the full page (`page.bbox`), drawn
+  first.
+- `--bg-opacity` 0..1, default 1.
+- `--bg-scale` = `contain`|`cover`|`stretch`, default `cover`.
+- Text is always drawn after the background (foreground).
 
-## Fora de escopo
-- Flags de CLI para âncora.
+## Files
+- Modify: `core/layout.py`, `core/pdf_processor.py`, `core/batch.py` (a
+  `--bg` column in the manifest), `cli.py`, `core/manifest.py`.
+
+## Acceptance criteria
+- [x] `anchor_position("top-right", (595,842), (100,20), 20)` → x = 595−20−100.
+- [x] All 9 anchors are correct for portrait and landscape pages.
+- [x] `stamp-text in out --anchor top-center` matches `anchor_position`.
+- [x] `--anchor center --x 10` → exit code 2.
+- [x] `combine` with `--bg` puts the image before the text in draw order
+  (verifiable via pypdf).
+- [x] `--bg` with a missing file → clear error.
+- [x] Coverage stays at or above 85%.
+
+## Required tests
+- `tests/unit/test_layout.py::test_all_anchors_positions`
+- `tests/unit/test_layout.py::test_anchor_swaps_on_landscape_page`
+- `tests/integration/test_pdf_processor_multi.py::test_stamp_text_with_anchor`
+- `tests/integration/test_cli.py::test_cli_anchor_and_xy_exclusive`
+- `tests/integration/test_pdf_processor_combine.py::test_combine_draws_bg_before_text`
+
+## Out of scope
+- Tiled backgrounds (a repeated `--bg`): repetition was implemented in T04 for
+  text; for the background, deferred.
 
 ## Log
-- 2026-09-24 — Claude Opus 5.5 — AnchoredPosition (9 âncoras, parse_anchor), geometry.Placement/resolve_positions/resolve_anchor, text_stamp.measure_text_box/baseline_origin, fundo (background_color, --background, YAML background), image_stamp.measure_image. Âncora devolve o CENTRO da caixa; para texto o processor converte para linha de base. Bug pré-existente corrigido: fonte inválida agora é UsageError (exit 2), antes 'Erro inesperado' (exit 1). 390 testes verdes.
+- 2026-09-24 — Claude Opus 5.5 — `ANCHORS`/`anchor_position` in layout.py;
+  `--anchor` for text and image; `--bg`/`--bg-opacity`/`--bg-scale` in combine;
+  `bg` added to the batch manifest (missing file → `missing_asset`, no
+  rollback). 303 tests green.

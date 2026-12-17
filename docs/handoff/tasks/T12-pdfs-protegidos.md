@@ -1,44 +1,45 @@
-# T12 — Abrir e regravar PDFs protegidos por senha
+# T12 — Opening and re-writing password-protected PDFs
 
-- **Estado**: concluída
-- **Depende de**: — (T01–T11 concluídas)
-- **Decisões**: D05, D12, D14; nova decisão necessária (ver "Decisões a registrar")
-- **Funcionalidade**: #1 (objetivo do ciclo atual no README: "PDFs protegidos por senha")
+- **Status**: done
+- **Depends on**: — (T01–T11 done)
+- **Decisions**: D05, D12, D14; new decision required (see "Decisions to record")
+- **Feature**: #1 (the current cycle's goal in the README: "Password-protected PDFs")
 
-## Objetivo
-Permitir estampar PDFs abertos com senha de usuário — regravando a saída sem
-proteção — e dar ao usuário uma mensagem de uso clara (código 2) quando o PDF
-exige senha e nenhuma foi informada, em vez do erro genérico "PDF inválido".
+## Goal
+Allow stamping PDFs opened with a user password — re-writing the output without
+protection — and give the user a clear usage message (code 2) when the PDF
+requires a password and none was supplied, instead of the generic "invalid PDF"
+error.
 
-## Contexto
-O `old/` abria PDFs protegidos com `pikepdf.PasswordError` → `open(fn,
-password=senha)` e salvava sem encryption. O PDFStamp atual abre com `mode='rb'`
-e qualquer falha vira `InvalidPdfError` → código 1, sem indicar que o problema é
-senha e sem meio de fornecê-la.
+## Context
+`old/` opened protected PDFs with `pikepdf.PasswordError` → `open(fn,
+password=senha)` and saved without encryption. The current PDFStamp opens with
+`mode='rb'` and any failure becomes `InvalidPdfError` → code 1, without
+indicating that the problem is a password and without any way to supply one.
 
-Pontos não óbvios:
+Non-obvious points:
 
-1. **Senha nunca vai para CLI nem log** (regra do docs/agents.md: segredos não vão
-   para log). A flag deve aceitar `=` (literal), `file:` (arquivo) e `env:`
-   (variável de ambiente), no estilo `curl --netrc-file`, para permitir uso sem
-   expor a senha no histórico de shell nem em `ps`.
-2. `pikepdf.open(password=...)` aceita tanto senha de usuário quanto de
-   owner; após `save()` **sem** `encryption=`, o PDF sai descriptografado —
-   decisão de produto já tomada em `old/` (a cópia estampada é a entregável,
-   não precisa permanecer protegida).
-3. A classe de erro nova deve ser **subclasse de `UsageError`** (código 2):
-   falta de senha é erro de argumentos, análogo a `PageSelectionError` (D na
-   ficha de exceções de 2026-12-16). Já falta de arquivo é erro de ambiente
-   (`ExecutionError`), não muda.
-4. Em batch, uma senha só faz sentido por execução inteira (o CSV é dos
-   destinatários, não de senhas). PDFs com **senhas diferentes** seguem fora de
-   escopo.
-5. A abertura ocorre em dois caminhos: `reader=` (PDF aberto pelo chamador —
-   a senha é responsabilidade de quem abriu) e `source=` (o core abre; é aqui
-   que a senha se aplica). `core/batch.py` propaga `source` para `_plan` →
-   `core.stamp`.
+1. **The password never goes to the CLI or the log** (rule in docs/agents.md:
+   secrets do not go to the log). The flag must accept `=` (literal), `file:`
+   (file) and `env:` (environment variable), in the style of `curl
+   --netrc-file`, to allow usage without exposing the password in shell history
+   or in `ps`.
+2. `pikepdf.open(password=...)` accepts either the user or the owner password;
+   after `save()` **without** `encryption=`, the PDF comes out decrypted — a
+   product decision already made in `old/` (the stamped copy is the deliverable,
+   it does not need to stay protected).
+3. The new error class must be a **subclass of `UsageError`** (code 2): a missing
+   password is an argument error, analogous to `PageSelectionError` (D in the
+   exceptions task sheet of 2026-12-16). A missing file is already an environment
+   error (`ExecutionError`), unchanged.
+4. In batch, a password only makes sense per whole run (the CSV is of recipients,
+   not of passwords). PDFs with **different passwords** remain out of scope.
+5. Opening happens on two paths: `reader=` (PDF opened by the caller — the
+   password is the responsibility of whoever opened it) and `source=` (the core
+   opens it; this is where the password applies). `core/batch.py` propagates
+   `source` to `_plan` → `core.stamp`.
 
-## Contrato (interface)
+## Contract (interface)
 
 ```python
 # core/document.py
@@ -68,39 +69,40 @@ class BatchOptions:
     password: str | None = None    # repassado a open_pdf em _plan
 ```
 
-`render_stamps`, `stamp_pdf` e afins **não** mudam de assinatura: quem abre o
-PDF é `open_pdf`; as funções puras continuam recebendo `reader`/`source`.
+`render_stamps`, `stamp_pdf` and the like do **not** change signature: the one
+who opens the PDF is `open_pdf`; the pure functions keep receiving
+`reader`/`source`.
 
-## Arquivos
-- Criar: nada obrigatório (extensão dos módulos existentes).
-- Alterar: `src/pdfstamp/errors.py`, `src/pdfstamp/core/document.py`,
-  `src/pdfstamp/core/stamp.py` (thread de `password` no caminho `source=`),
+## Files
+- Create: nothing mandatory (extension of the existing modules).
+- Modify: `src/pdfstamp/errors.py`, `src/pdfstamp/core/document.py`,
+  `src/pdfstamp/core/stamp.py` (threading `password` through the `source=` path),
   `src/pdfstamp/core/batch.py` (`BatchOptions.password`), `src/pdfstamp/cli.py`
-  (flag `--password` + resolução de `file:`/`env:`), `tests/`, `README.md`,
-  `docs/agents.md` (seção "Uso" de apply/batch), `docs/handoff/DECISIONS.md`,
+  (`--password` flag + `file:`/`env:` resolution), `tests/`, `README.md`,
+  `docs/agents.md` ("Usage" section of apply/batch), `docs/handoff/DECISIONS.md`,
   `docs/handoff/README.md`.
 
-## Critérios de aceite
-- [ ] PDF com senha de usuário + `--password` (literal, `file:` e `env:`) é
-      estampado com sucesso; saída regravada abre sem senha.
-- [ ] PDF com senha sem `--password`: código de saída **2**, mensagem orienta a
-      usar `--password`; nenhum traceback.
-- [ ] Senha incorreta: código 2, mensagem "senha do PDF incorreta" (não revela
-      a senha esperada nem a informada).
-- [ ] `--password` não aparece no log nem em mensagens (testar com string
-      sentinela). `file:` inexistente ou `env:` vazia → `UsageError`.
-- [ ] `batch --password` funciona; senha incorreta aborta o lote de forma
-      transacional (D13) com código 2.
-- [ ] PDF sem senha com `--password` informado: funciona normalmente (pikepdf
-      ignora senha quando não necessária) — documentar.
-- [ ] Rotação (`/Rotate`) e carimbo por destinatário continuam íntegros na
-      saída regravada (D14/D12).
-- [ ] Suíte completa verde com cobertura ≥ 85%; 100% mantido em `security.py`.
+## Acceptance criteria
+- [ ] PDF with a user password + `--password` (literal, `file:` and `env:`) is
+      stamped successfully; the re-written output opens without a password.
+- [ ] Protected PDF without `--password`: exit code **2**, the message advises
+      using `--password`; no traceback.
+- [ ] Wrong password: code 2, message "senha do PDF incorreta" (does not reveal
+      the expected nor the supplied password).
+- [ ] `--password` does not appear in the log or in messages (test with a
+      sentinel string). Non-existent `file:` or empty `env:` → `UsageError`.
+- [ ] `batch --password` works; a wrong password aborts the batch
+      transactionally (D13) with code 2.
+- [ ] Unprotected PDF with `--password` supplied: works normally (pikepdf ignores
+      the password when not needed) — document it.
+- [ ] Rotation (`/Rotate`) and per-recipient stamps remain intact in the
+      re-written output (D14/D12).
+- [ ] Full suite green with coverage ≥ 85%; 100% maintained in `security.py`.
 
-## Testes obrigatórios
-- Geração de fixture: criar PDF protegido em teste com
+## Required tests
+- Fixture generation: create a protected PDF in a test with
   `pikepdf.Pdf.save(path, encryption=pikepdf.Encryption(owner="o", user="u", R=6))`
-  (`tests/conftest.py`: novos fixtures `protected_pdf`, `protected_pdf_owner_only`).
+  (`tests/conftest.py`: new fixtures `protected_pdf`, `protected_pdf_owner_only`).
 - `tests/unit/test_document.py::test_open_pdf_with_password_abre_pdf_protegido`
 - `tests/unit/test_document.py::test_open_pdf_sem_senha_levanta_password_required`
 - `tests/unit/test_document.py::test_open_pdf_senha_incorreta_levanta_password_required`
@@ -112,50 +114,51 @@ PDF é `open_pdf`; as funções puras continuam recebendo `reader`/`source`.
 - `tests/integration/test_cli.py::test_password_nao_aparece_no_log`
 - `tests/integration/test_cli_classification.py::test_pdf_protegido_e_classificado_como_erro_de_uso`
 
-## Fora de escopo
-- Senhas distintas por documento no `batch` (uma senha por execução).
-- Senha de dono apenas (owner password sem user password): comportamento do
-  pikepdf vale; se abrir, estampa; não é caso dedicado.
-- Preservar/atualizar a criptografia na saída (a cópia estampada sai aberta —
-  como em `old/`).
-- PDFs corrompidos cifrados (continua `InvalidPdfError`).
-- Flag por destinatário no CSV.
+## Out of scope
+- Distinct passwords per document in `batch` (one password per run).
+- Owner password only (owner password without user password): pikepdf's behavior
+  applies; if it opens, it stamps; not a dedicated case.
+- Preserving/updating the encryption in the output (the stamped copy comes out
+  open — as in `old/`).
+- Encrypted corrupted PDFs (still `InvalidPdfError`).
+- A per-recipient flag in the CSV.
 
-## Decisões a registrar
-Ao concluir, abrir **D15 — PDFs protegidos por senha** em `docs/handoff/DECISIONS.md`
-com: flag `--password` e sintaxe `file:`/`env:`; saída regravada sem
-proteção; `PasswordRequiredError(UsageError)` → código 2; senha nunca em
-log/mensagens; escopo limitado a uma senha por execução. Atualizar quadro de
-status em `docs/handoff/README.md`.
+## Decisions to record
+On completion, open **D15 — Password-protected PDFs** in
+`docs/handoff/DECISIONS.md` with: the `--password` flag and the `file:`/`env:`
+syntax; output re-written without protection; `PasswordRequiredError(UsageError)`
+→ code 2; password never in logs/messages; scope limited to one password per
+run. Update the status board in `docs/handoff/README.md`.
 
 ## Log
-- 2026-12-17 — opencode — ficha criada a partir do objetivo "PDFs protegidos
-  por senha" do README; ainda não iniciada. Armadilha: confirmar na versão de
-  pikepdf instalada que `open(password=)` aceita `str` (aceita também `bytes`)
-  e que `PasswordError` é levantada tanto por senha ausente quanto incorreta
-  (a distinção entre os dois casos é feita pela presença/ausência de `--password`,
-  não pela exceção).
-- 2026-12-17 — opencode (Qwen H200 TP2) — concluída. Implementação adaptada à
-  arquitetura real (a folha previa `core/document.py`/`open_pdf`, que não existem):
-  o ponto único de abertura é `core/pdf_processor.py`.
-  - `errors.py`: `PasswordRequiredError(UsageError)` → código 2 (D12 preservado:
-    arquivo inexistente continua `ExecutionError`/4; PDF cifrado corrompido
-    continua `InvalidPdfError`/1).
-  - `security.py`: `resolve_document_password(valor, environ)` com `env:<NOME>`,
-    `file:<caminho>` (1ª linha; contido no CWD via `resolve_safe_path`, critério
-    D10; symlink que escapa é bloqueado) e literal. Nenhum erro ecoa a senha.
+- 2026-12-17 — opencode — sheet created from the README's "Password-protected
+  PDFs" goal; not started yet. Trap: confirm in the installed pikepdf version
+  that `open(password=)` accepts `str` (it also accepts `bytes`) and that
+  `PasswordError` is raised both for a missing and a wrong password (the
+  distinction between the two cases is made by the presence/absence of
+  `--password`, not by the exception).
+- 2026-12-17 — opencode (Qwen H200 TP2) — done. Implementation adapted to the
+  real architecture (the sheet predicted `core/document.py`/`open_pdf`, which do
+  not exist): the single opening point is `core/pdf_processor.py`.
+  - `errors.py`: `PasswordRequiredError(UsageError)` → code 2 (D12 preserved: a
+    non-existent file remains `ExecutionError`/4; an encrypted corrupted PDF
+    remains `InvalidPdfError`/1).
+  - `security.py`: `resolve_document_password(valor, environ)` with `env:<NAME>`,
+    `file:<path>` (1st line; contained in the CWD via `resolve_safe_path`, D10
+    criterion; an escaping symlink is blocked) and literal. No error echoes the
+    password.
   - `core/pdf_processor.py`: `StampOptions.password`; `stamp_text`/`stamp_image`
-    aceitam `options=`. Descriptografia com `pypdf.decrypt` (AES-256) na leitura
-    (`_read_pdf`/`_open_pdf_bytes`), com retorno pikepdf pelo `PdfReadError`.
-    Saída sempre salva sem proteção. Mensagens: "O PDF de entrada está protegido
-    por senha: … Use --password para informá-la." / "A senha informada não abre o
-    PDF de entrada: …".
-  - `cli.py`: `--password` em `text`, `image`, `combine` e `batch` (uma senha por
-    execução; por documento no CSV fica fora de escopo, como na folha).
-  - `pyproject.toml`: `pikepdf>=9,<11` (caminho de erro + futuro).
-  - Testes: unidade do resolver (52, incl. symlink-escape e sentinela de não-eco),
-    integração do processador (AES-256 literal/env/file, senha faltando/incorreta,
-    owner-pw, corrompido cifrado → InvalidPdfError, output abre sem senha) e CLI
-    (sentinela nunca em stderr/auditoria/`--dry-run`; exit 2; regressão arquivo
-    inexistente ≠ senha). 678 testes; cov 98.69%; ruff/format/mypy/bandit/pip-audit
-    limpos. Registrada D15; quadro de status atualizado.
+    accept `options=`. Decryption with `pypdf.decrypt` (AES-256) on read
+    (`_read_pdf`/`_open_pdf_bytes`), falling back to pikepdf on `PdfReadError`.
+    Output always saved without protection. Messages: "O PDF de entrada está
+    protegido por senha: … Use --password para informá-la." / "A senha informada
+    não abre o PDF de entrada: …".
+  - `cli.py`: `--password` in `text`, `image`, `combine` and `batch` (one password
+    per run; per document in the CSV is out of scope, as in the sheet).
+  - `pyproject.toml`: `pikepdf>=9,<11` (error path + future).
+  - Tests: resolver unit tests (52, incl. symlink-escape and a non-echo
+    sentinel), processor integration (AES-256 literal/env/file, missing/wrong
+    password, owner-pw, encrypted corrupted → InvalidPdfError, output opens
+    without a password) and CLI (sentinel never in stderr/audit/`--dry-run`; exit
+    2; missing-file regression ≠ password). 678 tests; cov 98.69%;
+    ruff/format/mypy/bandit/pip-audit clean. D15 recorded; status board updated.

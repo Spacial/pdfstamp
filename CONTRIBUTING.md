@@ -1,59 +1,58 @@
-# Guia de contribuição
+# Contributing guide
 
-Bem-vindo! Ficamos contentes que você esteja interessado em contribuir com o
-`pdfstamp`. Aceitamos contribuições de pessoas de todas as origens interessadas
-em criar um bom software.
+Welcome! We are glad you are interested in contributing to
+`pdfstamp`. We welcome contributions from people of all backgrounds who are
+interested in building good software.
 
-Se você tiver ideias de colaboração, abra uma issue no repositório.
+If you have collaboration ideas, open an issue in the repository.
 
 ## Issues
 
-### Novas funcionalidades
+### New features
 
-Se você tem ideias ou sugestões de melhoria, abra uma issue no GitHub. Inclua
-detalhes sobre a funcionalidade ou mudança e descreva os casos de uso que ela
-habilitaria.
+If you have ideas or improvement suggestions, open an issue on GitHub. Include
+details about the feature or change and describe the use cases it would enable.
 
-Pedidos de funcionalidade serão marcados com a tag `enhancement` e seu status
-será atualizado nos comentários da issue.
+Feature requests are labeled with the `enhancement` tag and their status is
+updated in the issue comments.
 
 ### Bugs
 
-Ao reportar um bug ou comportamento inesperado, descreva na issue os passos
-para reproduzir o comportamento, incluindo a plataforma utilizada, os passos
-seguidos e as mensagens de erro.
+When reporting a bug or unexpected behavior, describe in the issue the steps to
+reproduce the behavior, including the platform used, the steps followed, and the
+error messages.
 
-**Segurança:** nunca reporte vulnerabilidades publicamente. Veja a seção
-"Segurança" de [`docs/agents.md`](docs/agents.md).
+**Security:** never report vulnerabilities publicly. See the "Security" section
+of [`docs/agents.md`](docs/agents.md).
 
-Bugs reproduzíveis serão marcados com a tag `bug` e seu status será atualizado
-nos comentários da issue.
+Reproducible bugs are labeled with the `bug` tag and their status is updated in
+the issue comments.
 
 ### Wontfix
 
-Issues serão fechadas e marcadas com a tag `wontfix` se decidirmos que não
-desejamos implementá-las, geralmente por estarem desalinhadas com a visão do
-projeto ou fora do escopo. Comentaremos na issue com o raciocínio detalhado.
+Issues are closed and labeled with the `wontfix` tag if we decide we do not want
+to implement them, usually because they are misaligned with the project's vision
+or out of scope. We will comment on the issue with the detailed reasoning.
 
-## Fluxo de contribuição
+## Contribution flow
 
-### Issues abertas
+### Open issues
 
-Se você está pronto para contribuir, comece olhando as issues abertas marcadas
-com [`help wanted`](./issues?q=is%3Aopen+is%3Aissue+label%3A"help+wanted") ou
+If you are ready to contribute, start by looking at open issues labeled with
+[`help wanted`](./issues?q=is%3Aopen+is%3Aissue+label%3A"help+wanted") or
 [`good first issue`](./issues?q=is%3Aopen+is%3Aissue+label%3A"good+first+issue").
 
-Você pode comentar na issue para avisar que pretende trabalhar nela ou para
-fazer perguntas.
+You can comment on the issue to say you intend to work on it, or to ask
+questions.
 
-### Fazendo mudanças
+### Making changes
 
-1. Faça um fork do repositório.
+1. Fork the repository.
 
-2. Crie um novo branch de funcionalidade.
+2. Create a new feature branch.
 
-3. Faça suas mudanças. Antes de qualquer commit ou PR, rode a suíte completa
-   (todas as ferramentas estão no venv de desenvolvimento):
+3. Make your changes. Before any commit or PR, run the full suite (all the
+   tools are in the development venv):
 
    ```bash
    python -m venv .venv && source .venv/bin/activate
@@ -66,51 +65,51 @@ fazer perguntas.
    pip-audit
    ```
 
-4. Siga as convenções do repositório: commits atômicos no imperativo com o
-   identificador da tarefa entre colchetes (ex.: `[T14] ...`); nunca use
-   `--force`, `--no-verify` ou `--no-gpg-sign`; nunca commite segredos nem
-   senhas reais em testes.
+4. Follow the repository's conventions: atomic commits in the imperative with
+   the task identifier in brackets (e.g. `[T14] ...`); never use `--force`,
+   `--no-verify` or `--no-gpg-sign`; never commit secrets or real passwords in
+   tests.
 
-5. Abra um pull request descrevendo o que você fez. A CI executa Python
-   3.10–3.13 em Linux e macOS a cada push e PR; o PR precisa passar em todas
-   as versões.
+5. Open a pull request describing what you did. CI runs Python 3.10–3.13 on
+   Linux and macOS for every push and PR; the PR must pass on all versions.
 
-6. Um mantenedor revisará seu pull request e poderá pedir mudanças.
+6. A maintainer will review your pull request and may request changes.
 
-## Diretrizes de código
+## Code guidelines
 
-Este é um projeto Python. Além da suíte acima:
+This is a Python project. In addition to the suite above:
 
-* Siga as convenções PEP 8 (o `ruff format` cuida da formatação).
-* Tipos estáticos em todo código novo (`mypy src` não pode acusar erros).
-* `cli.py` não contém regra de negócio: só parsing, orquestração e exit codes.
-* Funções com no máximo ~3 parâmetros; acima disso, use uma `dataclass`.
-* Erros que chegam ao usuário nunca expõem caminho absoluto, comando shell ou
-  traceback; exceções locais não herdam de builtins.
+* Follow the PEP 8 conventions (`ruff format` takes care of formatting).
+* Static types in all new code (`mypy src` must not report errors).
+* `cli.py` contains no business logic: only parsing, orchestration and exit
+  codes.
+* Functions with at most ~3 parameters; beyond that, use a `dataclass`.
+* Errors that reach the user never expose an absolute path, shell command, or
+  traceback; local exceptions do not inherit from builtins.
 
-O guia completo e obrigatório está em [`docs/agents.md`](docs/agents.md) e o
-protocolo de tarefas em [`docs/handoff/README.md`](docs/handoff/README.md).
+The complete, mandatory guide is in [`docs/agents.md`](docs/agents.md) and the
+task protocol in [`docs/handoff/README.md`](docs/handoff/README.md).
 
-## Licenciagem
+## Licensing
 
-Este projeto é licenciado sob a GNU General Public License v3.0 apenas
-(GPL-3.0-only). Veja [LICENSE](LICENSE).
+This project is licensed under the GNU General Public License v3.0 only
+(GPL-3.0-only). See [LICENSE](LICENSE).
 
-## Termos do colaborador
+## Contributor terms
 
-Obrigado pelo seu interesse neste projeto de código aberto. Ao fornecer uma
-contribuição (código novo ou modificado, outra entrada, feedback ou sugestões
-etc.) você concorda com estes Termos do Colaborador.
+Thank you for your interest in this open source project. By providing a
+contribution (new or modified code, other input, feedback or suggestions, etc.)
+you agree to these Contributor Terms.
 
-Você confirma que cada contribuição sua foi criada por você e que você é o
-detentor dos direitos autorais. Também confirma que tem o direito de fornecer a
-contribuição e que o faz sob a licença GPL-3.0-only.
+You confirm that each of your contributions was created by you and that you hold
+its copyright. You also confirm that you have the right to provide the
+contribution and that you do so under the GPL-3.0-only license.
 
-Se você quiser contribuir com algo que não é criação sua, envie isso
-separadamente, incluindo detalhes da sua origem e de qualquer licença ou outra
-restrição (como patentes, marcas ou acordos relacionados).
+If you want to contribute something that is not your own creation, submit it
+separately, including details of its origin and of any license or other
+restriction (such as patents, trademarks, or related agreements).
 
-Note também que este projeto é publicado com um
-[Código de Conduta para Colaboradores](CODE_OF_CONDUCT.md) para garantir que
-seja um lugar acolhedor para todos contribuírem. Ao participar deste projeto,
-você concorda em seguir o Código de Conduta.
+Note also that this project is published with a
+[Contributor Code of Conduct](CODE_OF_CONDUCT.md) to make sure it is a welcoming
+place for everyone to contribute. By participating in this project, you agree to
+follow the Code of Conduct.

@@ -1,31 +1,31 @@
-# TXX — Título
+# TXX — Title
 
-- **Estado**: pendente
-- **Depende de**: —
-- **Decisões**: D0X
-- **Funcionalidade**: #N
+- **Status**: pending
+- **Depends on**: —
+- **Decisions**: D0X
+- **Feature**: #N
 
-## Objetivo
-Uma frase: o que muda para o usuário.
+## Goal
+One sentence: what changes for the user.
 
-## Contexto
-O que a pessoa/IA precisa saber que não está óbvio no código.
+## Context
+What the person/AI needs to know that is not obvious from the code.
 
-## Contrato (interface)
-Assinaturas, flags, chaves YAML, mensagens de erro.
+## Contract (interface)
+Signatures, flags, YAML keys, error messages.
 
-## Arquivos
-- Criar: …
-- Alterar: …
+## Files
+- Create: …
+- Modify: …
 
-## Critérios de aceite
+## Acceptance criteria
 - [ ] …
 
-## Testes obrigatórios
+## Required tests
 - `tests/unit/…::test_…`
 
-## Fora de escopo
+## Out of scope
 - …
 
 ## Log
-- AAAA-MM-DD — agente — o que foi feito / o que falta / armadilhas.
+- YYYY-MM-DD — agent — what was done / what is left / pitfalls.

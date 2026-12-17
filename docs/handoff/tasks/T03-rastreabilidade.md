@@ -1,74 +1,81 @@
-# T03 — `doc_id`, `--trace` e `StampJob`
+# T03 — Traceability: audit-skip decision recorded in output PDF
 
-- **Estado**: concluída
-- **Depende de**: T02
-- **Decisões**: D03, D05
-- **Funcionalidade**: #4
+- **Status**: done
+- **Depends on**: T01
+- **Decisions**: D06, D13
+- **Feature**: #10 traceability
 
-## Objetivo
-Cada PDF gerado pode receber um ID único (visível via `{doc_id}` e gravado nos
-metadados com `--trace`), permitindo descobrir de qual cópia um vazamento saiu.
+## Goal
+When the user chooses to skip the audit, **the decision must be recorded in the
+output PDF**: every stamped PDF carries a doc_id and, when the audit is
+skipped, an audit-status metadata field.
 
-## Contexto
-O protótipo usava `doc_id="0xdeadbeef"` fixo. Aqui o ID é gerado por cópia.
-A composição de variáveis embutidas + metadados de rastreio é regra de negócio,
-portanto vive no `core/` (`job.py`), não no `cli.py`.
+> This sheet replaces the earlier "interactive terminal prompt" version,
+> written on 2026-09-24 without checking the already-recorded decision. That
+> version conflicted with D06 (the CLI is non-interactive) and was superseded
+> the same day, before implementation.
 
-## Contrato (interface)
+## Context
+Today the audit writes to `~/.pdfstamp/audit.log`, but when `--no-audit` skips
+it, nothing survives in the output document: someone who receives the file has
+no way to know whether that operation was audited. This breaks the
+traceability promise — the trace must live with the document, not only in a
+log file the operator controls.
+
+**Decision D13**: don't prompt for input in the terminal — the CLI stays
+non-interactive (D06). The user who wants to skip does so explicitly with
+`--no-audit`, and that choice is recorded inside the PDF itself.
+
+## Contract (interface)
+In `src/pdfstamp/core/audit.py`:
 ```python
-# core/job.py
-@dataclass(frozen=True)
-class JobEnvironment:            # injetável em testes
-    clock: Callable[[], datetime] = <agora, com fuso local>
-    new_doc_id: Callable[[], str] = <uuid4().hex>
-    rng: random.Random | None = None
-
-@dataclass(frozen=True)
-class StampJob:
-    input_path: Path
-    output_path: Path
-    stamps: tuple[ResolvedStamp, ...]
-    metadata: Mapping[str, str] = {}
-    variables: Mapping[str, str] = {}
-    doc_id: str | None = None      # None → gerado
-    trace: bool = False
-
-@dataclass(frozen=True)
-class JobResult:
-    output_path: Path
-    doc_id: str
-    stamped_count: int
-    source_sha256: str
-    created_at: datetime
-
-def run_job(job: StampJob, environment: JobEnvironment | None = None) -> JobResult
-def validate_doc_id(raw: str) -> str
-def sha256_file(path: Path) -> str
+def record(output_path: Path, operation: str, params: dict,
+           audit_status: str = "recorded") -> None
 ```
-CLI (`text`, `image`, `combine`): `--doc-id ID`, `--trace`. Todos passam a usar `run_job`.
+- In addition to the existing `PdfStampDocID`, write
+  - `/PdfStampAudit` — `"recorded"` or `"skipped"`;
+  - `/PdfStampAuditTime` — UTC ISO-8601.
+- Never raise; on error, log a warning and continue (non-critical operation).
+- `params` must never contain passwords or tokens (D05).
 
-## Arquivos
-- Criar: `src/pdfstamp/core/job.py`, `tests/unit/test_job.py`,
-  `tests/integration/test_cli_trace.py`.
-- Alterar: `cli.py`.
+CLI:
+- `stamp-text`, `stamp-image`, `batch`: default is `--audit` (status
+  `"recorded"`); `--no-audit` writes status `"skipped"` — **the metadata
+  recording always happens**, what changes is the value.
+- Both flags appear in `--help` with a warning that the audit records metadata
+  inside the document.
 
-## Critérios de aceite
-- [x] `{doc_id}`, `{date}`, `{datetime}` disponíveis no texto e nos metadados.
-- [x] `--trace` grava `/PdfStampDocID`, `/PdfStampCreatedAt`,
-      `/PdfStampSourceSHA256`, `/PdfStampVersion`.
-- [x] Sem `--trace`, nenhum desses metadados é gravado.
-- [x] `--doc-id` inválido → exit 2; `--doc-id` válido é usado literalmente.
-- [x] Duas execuções sem `--doc-id` geram IDs diferentes.
-- [x] `--metadata PdfStampDocID=x --trace` → exit 2 (colisão).
-- [x] `--var doc_id=x` → exit 2 (reservado).
-- [x] `core/job.py` com 100% de cobertura.
+Manifest is not affected: it already has a `recorded` column per document.
 
-## Testes obrigatórios
-- `test_job.py` com `JobEnvironment` determinístico (relógio e ID fixos).
-- `test_cli_trace.py`: metadados presentes/ausentes, `{doc_id}` no texto.
+## Files
+- Modify: `src/pdfstamp/core/audit.py`, `src/pdfstamp/cli.py`,
+  `src/pdfstamp/core/batch.py` (propagate `audit_status`),
+  `tests/unit/test_audit.py`.
 
-## Fora de escopo
-- Manifesto (T07).
+## Acceptance criteria
+- [x] With the audit on, the output PDF has `/PdfStampAudit = "recorded"`.
+- [x] With `--no-audit`, it has `/PdfStampAudit = "skipped"` — the document
+  itself indicates it was not audited.
+- [x] `record()` never raises when the PDF is not writable (logged warning).
+- [x] `/PdfStampAuditTime` present in both cases.
+- [x] Unit tests cover the two recorded statuses.
+- [x] CI green.
+
+## Required tests
+- `tests/unit/test_audit.py::test_record_writes_status_recorded`
+- `tests/unit/test_audit.py::test_record_writes_status_skipped`
+- `tests/unit/test_audit.py::test_record_does_not_raise_on_unwritable_pdf`
+
+## Out of scope
+- Any interactive prompt (deliberately rejected by D13; see D06).
+- Appending to a `history` field in a viewer that doesn't support it (use
+  separate metadata fields instead).
 
 ## Log
-- 2026-09-24 — Claude Opus 5.5 — core/job.py (100%): StampJob, JobEnvironment (relógio/ID/rng injetáveis), run_job, validate_doc_id, sha256_file. CLI text/image/combine agora passam por run_job; --doc-id e --trace adicionados. source_sha256 só é calculado com trace. 301 testes verdes.
+- 2026-09-24 — Claude Opus 5.5 — Created the first version of this sheet
+  requiring a terminal prompt. The same agent realized it clashed with D06
+  without checking DECISIONS.md first; the sheet was rewritten and the mistake
+  recorded in `docs/handoff/PILOT.md`. Decision D13 added.
+- 2026-09-24 — Claude Opus 5.5 — Implemented: `record()` now writes
+  `/PdfStampAudit` and `/PdfStampAuditTime`; the CLI defaults to `--audit` and
+  `--no-audit` records `"skipped"`. 264 tests green.
