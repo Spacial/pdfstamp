@@ -464,6 +464,7 @@ def test_run_batch_writes_manifest_linking_doc_ids_to_recipients(make_pdf, tmp_p
         "output_sha256": hashlib.sha256(output.read_bytes()).hexdigest(),
         "source_sha256": source_sha,
         "created_at": "2026-05-06T07:08:09Z",
+        "protected": "false",
         "nome": "'=cmd()",
         "email": "a@x.com",
     }

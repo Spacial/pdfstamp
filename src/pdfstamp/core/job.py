@@ -20,6 +20,7 @@ from pathlib import Path
 from pdfstamp import __version__
 from pdfstamp.core.metadata import GENERATED_KEY_PREFIX
 from pdfstamp.core.models import ResolvedStamp
+from pdfstamp.core.passwords import PasswordAssignment
 from pdfstamp.core.pdf_processor import StampOptions, stamp_multi
 from pdfstamp.core.presets import Classification, classification_metadata, classification_stamp
 from pdfstamp.core.templating import (
@@ -74,6 +75,10 @@ class StampJob:
     row_number: int | None = None  # só no lote: exposto como {row}
     source_sha256: str | None = None  # pré-calculado pelo lote para não reler a entrada
     password: str | None = None  # senha do PDF de entrada resolvida na camada CLI (T12)
+    protect: bool = False  # cifra a saída (T13)
+    user_password: str | None = None  # senha de abertura resolvida na camada CLI (T13)
+    owner_password: str | None = None  # senha de dono resolvida na camada CLI (T13)
+    password_report: PasswordAssignment | None = None  # senhas sorteadas para esta cópia (T13)
 
     def __post_init__(self) -> None:
         if refers_to_same_file(self.input_path, self.output_path):
@@ -96,6 +101,8 @@ class JobResult:
     stamped_count: int
     created_at: datetime
     source_sha256: str | None
+    protected: bool = False  # a saída foi cifrada (T13; auditoria guarda só o booleano)
+    password_report: PasswordAssignment | None = None  # valores entregues ao operador
 
 
 def run_job(job: StampJob, environment: JobEnvironment | None = None) -> JobResult:
@@ -114,11 +121,25 @@ def run_job(job: StampJob, environment: JobEnvironment | None = None) -> JobResu
     if source_sha256 is not None:
         _merge_without_collision(metadata, _trace_metadata(doc_id, created_at, source_sha256))
 
+    # o job traz as senhas reais (resolvidas na camada CLI); o relatório é só
+    # para o operador e pode omitir valores vindos de flags (D16)
+    user_password = job.user_password or ""
+    owner_password = job.owner_password or ""
+    protect = job.protect or bool(user_password or owner_password)
+    if protect and not user_password and owner_password:
+        # só a senha de dono explícita: ela abre o documento também
+        user_password = owner_password
+    if protect and not user_password:
+        raise UsageError("proteção de saída pedida sem senha de abertura")
+    report = job.password_report
     options = StampOptions(
         rng=env.rng,
         metadata=metadata,
         variables={**job.variables, **_builtin_variables(job, doc_id, created_at)},
         password=job.password,
+        protect=protect,
+        user_password=user_password or None,
+        owner_password=owner_password or None,
     )
     stamped_count = stamp_multi(job.input_path, job.output_path, stamps, options)
     return JobResult(
@@ -127,6 +148,8 @@ def run_job(job: StampJob, environment: JobEnvironment | None = None) -> JobResu
         stamped_count=stamped_count,
         created_at=created_at,
         source_sha256=source_sha256,
+        protected=protect,
+        password_report=report,
     )
 
 

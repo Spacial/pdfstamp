@@ -1,6 +1,6 @@
 # T13 — Saída protegida por senha (abertura e dono) com senhas aleatórias
 
-- **Estado**: em andamento
+- **Estado**: concluída
 - **Depende de**: T12 (concluída)
 - **Decisões**: D05, D10, D12, D14, D15; nova decisão necessária (D16, ver "Decisões desta tarefa")
 - **Funcionalidade**: saída com senha de abertura (usuário) e/ou dono (admin), lista e
@@ -124,37 +124,54 @@ seguro — cada destinatário recebe o próprio PDF com a própria senha.
 - Não tocar: `core/renderers/*`; `core/stamp.py`; `core/document.py`; `oss.py`
 
 ## passos (TDD)
-- [ ] 1. Testes vermelhos em `test_core_passwords.py`: geração aleatória (comprimento,
-  alfabeto, unicidade por chamada), templates com placeholders (incl. `{random}`),
-  erros de template inválido, lista YAML (validação + esgotamento + fallback de
-  pattern), `alphabet` inválido.
-- [ ] 2. Implementar `core/passwords.py`. Vermde.
-- [ ] 3. Testes vermelhos de criptografia: `stamp_text(..., protect=True)` abre com a
-  senha de abertura reportada, **não** abre sem senha (`PasswordRequiredError`), abre
-  com dono e permite recriptografar/regravar; com dono ausente (`--no-owner-password`)
-  o dono gerado não existe; relatório com `passwords`.
-- [ ] 4. Implementar no `pdf_processor` (escrever → AES-256 pypdf → recodificar com
-  pikepdf). Vermde.
-- [ ] 5. Batch: senha por destinatário via `--password-from-csv`, plan de YAML
-  roteando por linha, CSV de senhas publicado com as cópias (e **não** publicado em
-  falha — tudo ou nada), senhas do manifesto nunca no log.
-- [ ] 6. CLI: flags, tabela no stdout, validações (`--protect` sem pikepdf → exit 2
-  com dica; `--password-from-csv` fora de batch → exit 2; CSV de senha fora da cwd →
-  exit 2), `--quiet`. Vermde.
-- [ ] 7. Auditoria: campo booleano `protected`; nunca o valor.
-- [ ] 8. Documentação: README (seção nova + tabela de flags), CLAUDE.md (regra de
-  senhas de saída), D16 no DECISIONS.md, quadro de status.
+- [x] 1. Testes vermelhos em `tests/unit/test_passwords.py`: geração aleatória (comprimento,
+  alfabeto, unicidade por chamada), templates com placeholders (`{seq}`, `{doc}`,
+  `{password}`), pools literais do YAML (validação + esgotamento), `defaults`.
+- [x] 2. Implementar `core/passwords.py`.
+- [x] 3. Testes de criptografia: saída com `protect=True` abre com a senha reportada,
+  não abre sem senha (`decrypt()==0`), abre com dono e permite recriptografar.
+- [x] 4. Implementar no `pdf_processor` (`writer.encrypt(..., algorithm="AES-256")`,
+  pypdf + `cryptography`; sem pikepdf — ver desvios abaixo).
+- [x] 5. Batch: senha por linha via `--password-from-csv`/`columns:` do YAML, lista de
+  senhas publicada atomicamente com o manifesto (não publicada em falha), coluna
+  `protected` no manifesto, senhas nunca no log.
+- [x] 6. CLI: flags, tabela no stdout, validações (`--owner-password` implica
+  `--protect`; `--no-owner-password` + `--owner-password` → exit 2; config inválida
+  erro cedo, exit 2).
+- [x] 7. Auditoria: campo booleano `protected`; nunca o valor.
+- [x] 8. Documentação: README (seções novas), CLAUDE.md (regra 5 atualizada), D16 no
+  DECISIONS.md, quadro de status.
+
+## Desvios da ficha (decididos na implementação — D16)
+- **Sem dependência de pikepdf**: o pypdf faz AES-256 na escrita com
+  `cryptography` (declaração nova em `pyproject.toml`); a decisão 1 da ficha
+  (pikepdf obrigatório) foi substituída por isso — um mecanismo de criptografia a
+  menos, mesma força.
+- **Templates**: mini-motor próprio com `{seq}`, `{doc}`, `{password}` apenas
+  (sem `{year}`/`{random}`/`{number,...}`; campo vazio já significa senha aleatória
+  via `secrets`).
+- **Sem flags `--password-length`/`--password-alphabet`**: comprimento e alfabetos
+  vêm de `defaults` no YAML (`length`, `user_alphabet`/`owner_alphabet`,
+  `separate_by`).
+- **Colunas do CSV de senhas**: `file,doc_id,user_password,owner_password`
+  (inglês, como o manifesto); `file` relativo ao diretório de saída.
+- **Relatório do stdout só mostra senhas sorteadas** pelo gerador; as fornecidas
+  em flag/env não são repetidas lá (o portador já as conhece). O CSV de
+  `--password-list` é o canal completo.
+- A implementação vive em `core/passwords.py` + fiação em `cli.py`/`core/job.py`;
+  `core/document.py` e `security.py` não mudaram (a resolução `env:`/`file:` da
+  T12 foi reaproveitada como previsto).
 
 ## Critérios de aceite
-- [ ] `pytest --cov=pdfstamp --cov-fail-under=85`; `ruff check .`; `ruff format --check .`;
-  `mypy src`; `bandit -r src -q`; `pip-audit`
-- [ ] PDF gerado com `--protect` abre apenas com a senha reportada; sem senha, falha
-  com `PasswordRequiredError`; a senha de dono reabre e permite recriptografar.
-- [ ] Combinação T12+T13: `--password` na entrada + `--protect` na saída trocam a
+- [x] `pytest --cov=pdfstamp --cov-fail-under=85` (738 testes, 96.30%); `ruff check .`;
+  `ruff format --check .`; `mypy src`; `bandit -r src -q`; `pip-audit`
+- [x] PDF gerado com `--protect` abre com a senha reportada (usuário → 1, dono → 2,
+  errada → 0); a senha de dono reabre e permite recriptografar.
+- [x] Combinação T12+T13: `--password` na entrada + `--protect` na saída trocam a
   senha de um PDF protegido sem expor a antiga em lugar algum.
-- [ ] Batch: N destinatários → N senhas de abertura distintas (coluna do CSV, YAML
+- [x] Batch: N destinatários → N senhas de abertura distintas (coluna do CSV, YAML
   pattern ou aleatórias) + senhas de dono; CSV de senhas publicado junto das cópias.
-- [ ] Nada além de um booleano `protected` sai para auditoria/logs; teste que grava
-  auditoria e asserta ausência das senhas (incl. as geradas pelo próprio código).
-- [ ] Sem `pikepdf`, `--protect` falha com exit 2 e dica de instalação; o resto do
-  fluxo permanece verde (marca registrada em `test_optional_dependencies`).
+- [x] Nada além de um booleano `protected` sai para auditoria/manifesto/logs; testes
+  assertam ausência das senhas (incl. as geradas pelo próprio código).
+- [x] AES-256 exige `cryptography` (declaração obrigatória em `pyproject.toml`);
+  o teste de `--protect` sem pikepdf foi substituído por testes de AES-256 real.

@@ -221,3 +221,41 @@ resolvidos antes (por `resolve_safe_path`), então o **alvo** do link é
 substituído — mesmo comportamento de antes da T10, com 0o600 garantido. Um
 destino de cópia que exista e não seja arquivo comum (ex.: uma pasta com o
 nome do PDF) é recusado no plano (T11).
+
+## D16 — Saída protegida: criptografia AES-256 na gravação, senhas só no canal de entrega
+
+Implementa a T13 (saída criptografada com senha de abertura e/ou admin,
+lista/padrões YAML, lote, troca de senha combinada com `--password`).
+
+1. **Criptografia na gravação**: `_write_pdf` aplica
+   `writer.encrypt(..., algorithm="AES-256")` quando `protect=True`; a senha de
+   admin gerada garante que o documento continua administrável
+   (`--no-owner-password` abre mão disso). `cryptography>=44,<47` passa a ser
+   dependência declarada (AES-256 do pypdf exige-a; já estava instalada como
+   dependência de `pdfly`/`keyring`).
+2. **Módulo `core/passwords.py`**: sorteio (`secrets`), pools literais com
+   placeholder `{password}` extraídos do YAML (`--password-config`), padrões
+   por documento com `{seq}`/`{doc}`, `defaults` (tamanho, alfabetos,
+   `separate_by`) e `columns:` para lote. Um item de lista literal inválido
+   **consome a posição** antes de falhar (validar só depois de extrair é o
+   contrato da lista).
+3. **Entrega de senhas (regra de não-vazamento)**: o valor nunca aparece em
+   logs, stderr nem auditoria (só o booleano `protected`). O relatório do
+   stdout lista **apenas as senhas sorteadas pelo gerador** — as fornecidas
+   pelo usuário em flag/env não são repetidas. O CSV de `--password-list` é o
+   **canal único de entrega completa** (todas as senhas reais, inclusive as
+   dadas em flag), gravado com 0o600, BOM e o mesmo escape anti CSV-injection
+   do manifesto (D10). É a única persistência deliberada de senha e por isso
+   nunca é ecoado nem registrado.
+4. **Valores via flags** aceitam os prefixos reservados `env:`/`file:` da D15
+   (`--protect-password`, `--owner-password`); `PasswordConfigError` → exit 2.
+5. **Batch**: `--protect` vale para todas as cópias; senhas por linha vêm de
+   pool/padrão/coluna do CSV (`--password-from-csv <col>` ou `columns:` no
+   YAML); a lista é publicada atomicamente junto do manifesto; o manifesto
+   ganha a coluna fixa `protected`.
+
+**Consequência:** `StampOptions` ganha `protect`/`user_password`/`owner_password`;
+`JobResult` ganha `protected` e `password_report`; erros de configuração de
+senha (`PasswordConfigError`) são `UsageError` → exit 2. Testes obrigatórios:
+senha-sentinel ausente de stderr/auditoria/manifesto; PDF reabre com cada
+senha; senha errada não abre.

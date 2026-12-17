@@ -29,7 +29,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pdfstamp.core.job import (
     JobEnvironment,
@@ -41,6 +41,12 @@ from pdfstamp.core.job import (
     validate_doc_id,
 )
 from pdfstamp.core.models import ResolvedImageStamp, ResolvedStamp, ResolvedTextStamp
+from pdfstamp.core.passwords import (
+    PasswordAssignment,
+    PasswordGenerator,
+    PasswordListRow,
+    render_password_list,
+)
 from pdfstamp.core.pdf_processor import StampOptions, validate_templates
 from pdfstamp.core.presets import Classification
 from pdfstamp.core.templating import (
@@ -104,6 +110,8 @@ _MANIFEST_FIXED_COLUMNS = (
     _MANIFEST_OUTPUT_SHA256,
     _MANIFEST_SOURCE_SHA256,
     _MANIFEST_CREATED_AT,
+    # booleano (nunca o valor da senha) de que a copia foi criptografada (D16)
+    "protected",
 )
 # Valor fictício para validar templates de texto antes de haver doc_id/data reais.
 _PLACEHOLDER_VALUE = "0"
@@ -131,6 +139,12 @@ class BatchJob:
     variables: Mapping[str, str] = field(default_factory=dict)
     classification: Classification | None = None
     password: str | None = None  # senha do PDF de entrada (T12): lote é uma entrada só
+    # Saída protegida (T13): senhas de abertura/dono geradas por linha.
+    protect: bool = False
+    password_settings: Mapping[str, Any] | None = None
+    password_columns: Mapping[str, str] = field(default_factory=dict)
+    password_list_path: Path | None = None
+    include_owner: bool = True  # False com --no-owner-password
     # Arquivos que nenhuma saída pode sobrescrever (CSV, YAML, log…).
     protected_paths: frozenset[Path] = frozenset()
 
@@ -149,6 +163,7 @@ class PlannedCopy:
     doc_id: str
     job: StampJob
     recipient: Mapping[str, str]
+    passwords: PasswordAssignment = field(default=PasswordAssignment(user=""))
 
 
 @dataclass(frozen=True)
@@ -329,7 +344,50 @@ def plan_batch(job: BatchJob, environment: JobEnvironment | None = None) -> list
     outputs = [copy.job.output_path for copy in planned]
     _ensure_outputs_do_not_clobber_inputs(job, outputs)
     _ensure_outputs_are_not_directories(outputs)
+    if job.protect:
+        _assign_batch_passwords(job, planned)
     return planned
+
+
+def _assign_batch_passwords(job: BatchJob, planned: list[PlannedCopy]) -> None:
+    """Atribui as senhas de saída de cada linha (T13), em ordem de linha.
+
+    As colunas de ``--password-from-csv``/``columns:`` fornecem valores
+    literais; sem coluna, o valor vem dos pools/padrões do YAML ou é
+    aleatório. Os pools consomem-se uma vez por linha, mesmo quando a
+    linha usa valor de coluna.
+    """
+
+    settings = dict(job.password_settings or {})
+    defaults = dict(settings.get("defaults") or {})
+    # ``owner: false`` no dicionário efetivo só vem de --no-owner-password (a CLI
+    # nunca escreve a chave a partir do YAML), então aqui ela significa "sem dono"
+    if not job.include_owner:
+        defaults["owner"] = False
+    if not defaults.get("user"):
+        # proteger sem configuração explícita continua significando "gerar senha de abertura"
+        defaults["user"] = True
+    if job.protect and "owner" not in defaults:
+        # sem YAML, o padrão é gerar também a senha de administradora
+        defaults["owner"] = True
+    settings["defaults"] = defaults
+    # colunas do YAML (se houver) já estão em settings; as flags da CLI vencem.
+    # Sem nenhuma coluna configurada o valor vem dos pools/padrões/aleatório —
+    # nomes literais de coluna só valem quando pedidos (--password-from-csv ou
+    # columns: no YAML), senão todo lote protegido exigiria colunas de senha.
+    if job.password_columns:
+        settings["columns"] = dict(job.password_columns)
+    generator = PasswordGenerator(settings)
+    for index, copy in enumerate(planned):
+        assignment = generator.assign_csv_row(copy.recipient, seq=copy.row_number)
+        stamped_job = replace(
+            copy.job,
+            protect=True,
+            user_password=assignment.user,
+            owner_password=assignment.owner,
+            password_report=assignment,
+        )
+        planned[index] = replace(copy, job=stamped_job, passwords=assignment)
 
 
 def run_batch(
@@ -598,6 +656,19 @@ def _publish(job: BatchJob, staged: Sequence[_StagedCopy], staging_dir: Path) ->
     Ctrl+C) aciona o rollback.
     """
     manifest_text = _render_manifest(staged, job.recipients.columns)
+    password_list_text: str | None = None
+    if job.password_list_path is not None:
+        password_list_text = render_password_list(
+            [
+                PasswordListRow(
+                    doc_id=copy.result.doc_id,
+                    output_name=copy.planned.job.output_path.name,
+                    user_password=copy.planned.passwords.user,
+                    owner_password=copy.planned.passwords.owner,
+                )
+                for copy in staged
+            ]
+        )
     backup_dir = staging_dir / _BACKUP_DIR_NAME
     backup_dir.mkdir()
     publication = _Publication()
@@ -605,8 +676,12 @@ def _publish(job: BatchJob, staged: Sequence[_StagedCopy], staging_dir: Path) ->
         for index, copy in enumerate(staged):
             _publish_copy(copy, backup_dir / str(index), publication)
         write_private_text_atomically(job.effective_manifest_path, manifest_text)
+        if password_list_text is not None and job.password_list_path is not None:
+            write_private_text_atomically(job.password_list_path, password_list_text)
     except BaseException as exc:
         _roll_back(publication)
+        if job.password_list_path is not None:
+            job.password_list_path.unlink(missing_ok=True)
         if isinstance(exc, OSError):
             raise ExecutionError("Não foi possível publicar as cópias do lote.") from exc
         raise
@@ -650,6 +725,7 @@ def _manifest_row(copy: _StagedCopy, recipient_columns: Sequence[str]) -> dict[s
         _MANIFEST_OUTPUT_SHA256: sha256_file(result.output_path),
         _MANIFEST_SOURCE_SHA256: result.source_sha256 or "",
         _MANIFEST_CREATED_AT: format_utc_timestamp(result.created_at),
+        "protected": "true" if result.protected else "false",
     }
     row.update({column: copy.planned.recipient[column] for column in recipient_columns})
     return {name: neutralize_formula(value) for name, value in row.items()}

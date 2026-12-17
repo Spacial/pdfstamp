@@ -254,6 +254,126 @@ def test_batch_publishes_nothing_when_anchor_does_not_fit_for_one_row(batch_work
     assert not (batch_workspace / "saida").exists()
 
 
+def _report_value(captured, name, column):
+    """Lê a tabela de senhas do stdout; as colunas sao de largura fixa.
+
+    A coluna de abertura fica em branco quando a senha veio de flag/ambiente
+    (regra D16: so senhas geradas aparecem no console), entao nao da para usar
+    ``split()``; o corte e por posicao: [2:50], [50:74], [74:].
+    """
+    expected = {"user": 1, "owner": 2}
+    for line in captured.out.splitlines():
+        if line.startswith(f"  {name}") and "  " in line[len("  ") + len(name) :]:
+            return line.strip().split()[expected[column]]
+    for line in captured.out.splitlines():
+        if line.startswith(f"  {name:<48}"):
+            fields = [line[2:50].strip(), line[50:74].strip(), line[74:].strip()]
+            value = fields[expected[column]]
+            return "-" if value == "-" else value
+    raise AssertionError(f"linha de {name} nao encontrada no relatorio:\n{captured.out}")
+
+
+def test_batch_protect_generates_passwords_per_copy(batch_workspace, capsys):
+    assert _run_batch("--protect") == EXIT_SUCCESS
+    # o relatorio de senhas sai no fim do comando; a leitura e uma vez so
+    captured = capsys.readouterr()
+    pdfs = _pdfs(batch_workspace / "saida")
+    assert len(pdfs) == 2
+    for name in pdfs:
+        reader = PdfReader(batch_workspace / "saida" / name)
+        assert reader.is_encrypted
+        # senha do relatorio (coluna certa) abre o PDF
+        value = _report_value(captured, name, "user")
+        assert reader.decrypt(value) == 1
+    manifest = (batch_workspace / "saida" / "manifest.csv").read_text(encoding="utf-8")
+    assert "senha" not in manifest.lower()
+    assert "password" not in manifest.lower()
+    assert "protected" in manifest
+
+
+def test_batch_protect_password_list_csv(batch_workspace, capsys):
+    assert _run_batch("--protect", "--password-list", "lote-senhas.csv") == EXIT_SUCCESS
+    csv_path = batch_workspace / "lote-senhas.csv"
+    with csv_path.open(newline="", encoding="utf-8-sig") as handle:
+        rows = list(csv.DictReader(handle))
+    assert len(rows) == 2
+    assert stat.S_IMODE(csv_path.stat().st_mode) == 0o600
+    for row in rows:
+        reader = PdfReader(batch_workspace / "saida" / row["file"])
+        assert reader.decrypt(row["user_password"]) == 1
+        assert reader.decrypt(row["owner_password"]) == 2
+    captured = capsys.readouterr()
+    for row in rows:
+        # o relatorio mostra a linha completa: nome, abertura e admin
+        assert row["user_password"] in captured.out
+        assert row["owner_password"] in captured.out
+    assert str(csv_path) in captured.out
+
+
+def test_batch_password_from_csv_columns(batch_workspace, capsys):
+    assert (
+        _run_batch(
+            "--protect",
+            "--password-from-csv",
+            "user=SenhaAbertura",
+            "--password-from-csv",
+            "owner=SenhaAdmin",
+        )
+        == EXIT_SUCCESS
+    )
+    (batch_workspace / "lista.csv").write_text(
+        "AREA;GERENTE;E-mail;SenhaAbertura;SenhaAdmin\n"
+        "Seguranca;Ana Souza;ana@x.com;abrir-ana-9;adm-ana-9\n"
+        "TI;Jose Nandu;jose@x.com;abrir-jose-9;adm-jose-9\n",
+        encoding="utf-8",
+    )
+    capsys.readouterr()
+    assert (
+        _run_batch(
+            "--protect",
+            "--password-from-csv",
+            "user=SenhaAbertura",
+            "--output-dir",
+            "saida-col",
+        )
+        == EXIT_SUCCESS
+    )
+    pdfs = _pdfs(batch_workspace / "saida-col")
+    assert len(pdfs) == 2
+    for name in pdfs:
+        reader = PdfReader(batch_workspace / "saida-col" / name)
+        assert reader.is_encrypted
+    out = capsys.readouterr().out
+    # senha vinda de coluna literal nao aparece no console; a gerada sim
+    assert "abrir-ana-9" not in out
+    assert "adm-ana-9" not in out
+    for line in out.splitlines():
+        if line.startswith("  copia-"):
+            assert line[50:74].strip()
+            assert line[50:74].strip() != "abrir-ana-9"
+
+
+def test_batch_pool_exhaustion_fails_whole_batch(batch_workspace, capsys):
+    # o pool tem menos senhas que destinatarios: a 2a copia esgota no meio
+    (batch_workspace / "senhas.yaml").write_text(
+        "passwords:\n  user:\n    - senha-compartilhada-1\n",
+        encoding="utf-8",
+    )
+    exit_code = _run_batch(
+        "--protect",
+        "--password-config",
+        "senhas.yaml",
+        "--output-dir",
+        "saida2",
+        "--manifest",
+        "manifest2.csv",
+    )
+    assert exit_code == EXIT_USAGE_ERROR
+    assert "acabou" in capsys.readouterr().err
+    # o lote e all-or-nothing: falhou uma linha, nada e publicado
+    assert _pdfs(batch_workspace / "saida2") == []
+
+
 def test_batch_rejects_recipient_outside_font_charset(batch_workspace, capsys):
     (batch_workspace / "lista.csv").write_text(
         "AREA;GERENTE;E-mail\nSeg;Łukasz Wałęsa;l@x.com\n", encoding="utf-8"

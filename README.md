@@ -283,8 +283,7 @@ auditoria não possa ser forjado.
 
 Disponível em `text`, `image`, `combine` e `batch`. O PDF de entrada é
 descriptografado em memória (a senha não é escrita em lugar nenhum: nem em
-log, nem em stderr, nem no arquivo de auditoria) e o PDF de saída é gravado
-**sem** proteção — não há opção de recriptografar.
+log, nem em stderr, nem no arquivo de auditoria).
 
 ```bash
 # literal (visível no histórico do shell: evite em ambientes compartilhados)
@@ -306,6 +305,71 @@ pdfstamp text --input protegido.pdf --output saida.pdf --text "X" --password fil
   documentos do lote).
 - Se o PDF exigir apenas senha de dono ("permissões"), o pdfstamp abre com a
   senha de usuário vazia e remove a proteção.
+
+### Saída protegida por senha (`--protect`)
+
+O PDF **de saída** pode ser criptografado com AES-256 (`pypdf` +
+`cryptography`): senha de abertura (usuário) e/ou senha de admin (dono).
+Combina com `--password` para abrir o documento, trocar a senha e regravar
+protegido.
+
+```bash
+# senha de abertura aleatória sorteada pelo pdfstamp (padrão)
+pdfstamp text --input doc.pdf --output saida.pdf --text "X" --protect
+
+# abertura com senha própria + admin aleatória; sem senha de admin
+pdfstamp text --input doc.pdf --output saida.pdf --text "X" \
+  --protect --protect-password env:MINHA_SENHA --no-owner-password
+
+# abrir PDF protegido e trocar as senhas (T12 + T13)
+pdfstamp text --input protegido.pdf --output novo.pdf --text "X" \
+  --password env:ANTIGA --protect
+```
+
+- Senhas fornecidas aceitam os mesmos prefixos `env:`/`file:` de `--password`.
+  Uma senha de admin própria também pode vir em `--owner-password`.
+- Toda execução com `--protect` imprime no stdout uma tabela
+  `documento | senha de abertura | senha de admin` **apenas com as senhas
+  sorteadas pelo pdfstamp** — as fornecidas por você não são repetidas.
+  Auditoria e manifesto registram somente o booleano `protected`.
+- Sem senha de admin explícita, o pdfstamp gera uma (o documento continua
+  administrável); use `--no-owner-password` para abrir mão disso.
+
+### Listas e padrões de senhas (`--password-config`)
+
+Um YAML em `--password-config` define listas literais e/ou padrões por
+documento, com `defaults` (tamanho, alfabetos, `separate_by`):
+
+```yaml
+defaults:
+  user: true
+  owner: true
+  length: 12
+passwords:            # lista literal: cada PDF recebe a próxima senha
+  user: [abc12345, def67890]
+patterns:             # placeholders {seq}, {doc}, {password}
+  owner: "ADM-{seq}-{password}"
+```
+
+- Padrões vazios viram lista literal; lista literal e padrão para o mesmo
+  tipo são mesclados na mesma ordem (senhas válidas consomem posição,
+  inválidas falham com exit 2 ao serem consumidas).
+- No `batch`, `columns:` no YAML ou `--password-from-csv <col>` usa uma
+  coluna do CSV como lista de senhas de abertura por linha.
+
+```bash
+pdfstamp batch --csv lista.csv --template tpl.pdf --output-dir saida/ \
+  --protect --password-config senhas.yaml \
+  --password-list saida/senhas.csv
+```
+
+- `--password-list <arquivo>` grava um CSV completo (`file,doc_id,
+  user_password,owner_password`) com **todas** as senhas reais — é o canal de
+  entrega para outro processo consumir (nunca é registrado em log).
+- Em `batch`, `--protect` criptografa todos os PDFs do lote; a tabela de
+  senhas sai no stdout e o manifesto ganha a coluna `protected`.
+- Senha com menos de 8 caracteres, YAML inválido ou lista esgotada são erros
+  de uso (exit 2).
 
 ## Desenvolvimento
 
